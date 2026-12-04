@@ -3,6 +3,16 @@ package app.keevo.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -17,38 +27,57 @@ import app.keevo.core.*
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun KeevoApp(vm: KeevoViewModel, ledger: Ledger?) {
+@Composable fun KeevoApp(vm: KeevoViewModel, ledger: Ledger?, openReminders: Boolean = false) {
     val message by vm.message.collectAsStateWithLifecycle()
+    val csv by vm.csv.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); vm.clearMessage() } }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::readBackup) }
+    val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::readDrivvo) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::export) }
     var exportNotice by remember { mutableStateOf(false) }
-    var editor by remember { mutableStateOf(false) }
+    var hub by rememberSaveable { mutableStateOf(false) }
+    var selectedKind by rememberSaveable { mutableStateOf(EntryKind.HOME) }
+    var editedReminderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var reminderEditor by rememberSaveable { mutableStateOf(false) }
+    var scopeMenu by remember { mutableStateOf(false) }
+    var editor by rememberSaveable { mutableStateOf(false) }
     var editedId by rememberSaveable { mutableStateOf<String?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable { mutableStateOf<String?>(if (openReminders) "reminders" else null) }
     val selectedTab = tab ?: ledger?.preferences?.startScreen ?: "history"
+    LaunchedEffect(openReminders, ledger != null) {
+        if (openReminders && ledger != null) vm.update { it.copy(filters = Filters(space = null)) }
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("keevo", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.headlineMedium); Text("•", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.headlineMedium) } }, actions = {
-            if (ledger != null) {
-                IconButton(onClick = { vm.update { it.copy(preferences = it.preferences.copy(hideAmounts = !it.preferences.hideAmounts)) } }) { Icon(if (ledger.preferences.hideAmounts) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Mostrar ou ocultar valores") }
-                if (selectedTab != "settings") IconButton(onClick = { filterOpen = true }) { Icon(Icons.Rounded.Tune, "Filtrar lançamentos") }
-            }
-        }) },
-        bottomBar = { if (ledger != null) NavigationBar {
-            listOf(Triple("history", "Histórico", Icons.Rounded.ReceiptLong), Triple("reports", "Relatórios", Icons.Rounded.BarChart), Triple("settings", "Ajustes", Icons.Rounded.Settings)).forEach { (key, title, icon) ->
-                NavigationBarItem(selected = selectedTab == key, onClick = { tab = key }, icon = { Icon(icon, title) }, label = { Text(title) })
-            }
-        } },
-        floatingActionButton = { if (ledger != null && selectedTab != "settings") ExtendedFloatingActionButton(onClick = { editedId = null; editor = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Lançamento") }) }
+        topBar = { CenterAlignedTopAppBar(
+            title = {
+                Box {
+                    TextButton(onClick = { scopeMenu = true }, enabled = ledger != null) {
+                        Text(ledger?.filters?.space?.label() ?: if (ledger == null) "Keevo" else "Visão conjunta", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Icon(Icons.Rounded.ExpandMore, "Alterar entre Carro e Despesas", Modifier.size(20.dp))
+                    }
+                    DropdownMenu(scopeMenu, { scopeMenu = false }) {
+                        listOf(Space.CAR, Space.HOME).forEach { space -> DropdownMenuItem(text = { Text(space.label()) }, leadingIcon = { Icon(if (space == Space.CAR) Icons.Rounded.DirectionsCar else Icons.Rounded.AccountBalanceWallet, null) }, onClick = { scopeMenu = false; vm.update { it.copy(filters = Filters(space = space), preferences = it.preferences.copy(defaultSpace = space)) } }) }
+                    }
+                }
+            },
+            navigationIcon = { Text("Keevo", Modifier.padding(start = 20.dp), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge) },
+            actions = {
+                if (ledger != null) {
+                    IconButton(onClick = { vm.update { it.copy(preferences = it.preferences.copy(hideAmounts = !it.preferences.hideAmounts)) } }) { Icon(if (ledger.preferences.hideAmounts) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Mostrar ou ocultar valores") }
+                    if (selectedTab in listOf("history", "reports")) IconButton(onClick = { filterOpen = true }) { Icon(Icons.Rounded.Tune, "Filtrar lançamentos") }
+                }
+            }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+        ) },
+        bottomBar = { if (ledger != null) KeevoBottomBar(selectedTab, { tab = it }, { hub = true }) }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(CircleShape), color = MaterialTheme.colorScheme.secondary)
             if (ledger == null) {
                 if (loadError) Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Heading("Seus dados foram preservados", "Não conseguimos abrir o banco. Tente novamente ou escolha um backup JSON.")
@@ -57,13 +86,36 @@ import java.time.LocalDate
                 } else Box(Modifier.padding(40.dp)) { CircularProgressIndicator() }
             } else when (selectedTab) {
                 "reports" -> ReportsScreen(ledger, { filterOpen = true }, { vm.update(transform = it) })
-                "settings" -> SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
-                else -> HistoryScreen(ledger, { id -> editedId = id; editor = true }, { editedId = null; editor = true }, { filterOpen = true }, { space -> vm.update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } })
+                "reminders" -> ReminderScreen(ledger, { editedReminderId = null; reminderEditor = true }, { vm.update(transform = it) }, { reminder -> editedReminderId = reminder.id; reminderEditor = true })
+                "settings" -> SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) })
+                else -> HistoryScreen(ledger, { id -> editedId = id; editor = true }, { hub = true }, { filterOpen = true }, { space -> vm.update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } })
             }
         }
     }
-    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onVehicle = { vehicle -> vm.update { it.copy(vehicles = it.vehicles + vehicle) } })
+    if (ledger != null && hub) EntryHub(ledger.filters.space, { hub = false }, { kind -> selectedKind = kind; editedId = null; hub = false; editor = true }, { hub = false; editedReminderId = null; reminderEditor = true })
+    if (ledger != null && reminderEditor) ReminderEditor(ledger, { reminderEditor = false }, { reminder -> vm.update("Lembrete salvo.") { it.copy(reminders = it.reminders.filterNot { r -> r.id == reminder.id } + reminder) }; reminderEditor = false; tab = "reminders" }, existing = editedReminderId?.let { id -> ledger.reminders.find { it.id == id } })
+    if (ledger != null && csv != null) DrivvoImportScreen(ledger, csv!!, busy, vm::cancelCsv, vm::importCsv) { vehicle -> vm.update { it.copy(vehicles = it.vehicles + vehicle) } }
+    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onVehicle = { vehicle -> vm.update { it.copy(vehicles = it.vehicles + vehicle) } }, initialKind = selectedKind)
     if (ledger != null && filterOpen) FilterEditor(ledger, { filterOpen = false }) { filters -> vm.update { it.copy(filters = filters) }; filterOpen = false }
     if (exportNotice) AlertDialog(onDismissRequest = { exportNotice = false }, title = { Text("Seu backup é pessoal") }, text = { Text("O JSON inclui seus gastos, pagamentos e locais registrados. Ele não é criptografado. Salve em um local de sua confiança.") }, confirmButton = { TextButton(onClick = { exportNotice = false; exporter.launch("Keevo-${LocalDate.now()}.json") }) { Text("Escolher onde salvar") } }, dismissButton = { TextButton(onClick = { exportNotice = false }) { Text("Cancelar") } })
     pending?.let { candidate -> AlertDialog(onDismissRequest = vm::cancelRestore, title = { Text("Substituir os dados atuais?") }, text = { Text("Este backup contém ${candidate.expenses.size} lançamentos, ${candidate.payments.size} pagamentos e ${candidate.vehicles.size} veículos.\n\nA restauração substitui todos os dados e ajustes. Uma cópia anterior ficará neste dispositivo para recuperação.") }, confirmButton = { TextButton(enabled = !busy, onClick = vm::confirmRestore) { Text("Restaurar backup") } }, dismissButton = { TextButton(onClick = vm::cancelRestore) { Text("Cancelar") } }) }
+}
+
+@Composable private fun KeevoBottomBar(selected: String, onTab: (String) -> Unit, onAdd: () -> Unit) {
+    val compact = LocalDensity.current.fontScale > 1.3f
+    Surface(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(), shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp, shadowElevation = 10.dp) {
+        Row(Modifier.heightIn(min = 76.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("history", "reports", "add", "reminders", "settings").forEach { key ->
+                val title = when (key) { "history" -> "Histórico"; "reports" -> "Relatórios"; "reminders" -> "Lembretes"; "settings" -> "Ajustes"; else -> "Adicionar" }
+                val icon = when (key) { "history" -> Icons.Rounded.ReceiptLong; "reports" -> Icons.Rounded.BarChart; "reminders" -> Icons.Rounded.NotificationsNone; "settings" -> Icons.Rounded.Settings; else -> Icons.Rounded.Add }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (key == "add") Surface(onClick = onAdd, modifier = Modifier.size(56.dp).semantics { contentDescription = "Adicionar lançamento" }, shape = CircleShape, color = MaterialTheme.colorScheme.primary, shadowElevation = 5.dp) { Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimary) } }
+                    else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Tab, onClick = { onTab(key) }).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(icon, title, Modifier.size(24.dp), tint = if (selected == key) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!compact) Text(title, style = MaterialTheme.typography.labelSmall, color = if (selected == key) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
 }

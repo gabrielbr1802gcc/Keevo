@@ -18,7 +18,8 @@ class MainActivityTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun `cold start opens history and saves first offline purchase`() {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Seu dia, em contas.").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Lançamento", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Adicionar lançamento").performClick()
+        compose.onNodeWithText("Casa", useUnmergedTree = true).performClick()
         compose.onNodeWithText("Valor (R$)").performTextInput("18,50")
         compose.onNodeWithText("Estabelecimento (opcional)").performScrollTo().performTextInput("Loja de teste")
         compose.onNodeWithText("Salvar lançamento").performScrollTo().performClick()

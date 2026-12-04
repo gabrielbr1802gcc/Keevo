@@ -1,10 +1,10 @@
 # Keevo — instruções de trabalho
 
-Nome definido pelo usuário. App pessoal open source de despesas da casa e do carro, inspirado na riqueza dos registros do Drivvo, com identidade própria e modo escuro. Interface e documentação do produto em português brasileiro; identificadores de código em inglês.
+Nome definido pelo usuário. App pessoal open source de despesas da casa e do carro, inspirado na riqueza dos registros do Drivvo, com identidade própria e modo escuro. Interface em português brasileiro, README em inglês, demais documentos em português; identificadores de código em inglês.
 
 ## Escopo desta entrega
 
-O trabalho atual implementa o app Android Keevo e prepara distribuição instalável e código no GitHub. Consulte docs/estado.md para verificações e limitações reais. Sincronização e CSV permanecem futuros. Não confundir planejamento com funcionalidade entregue.
+O trabalho atual implementa o app Android Keevo e prepara distribuição instalável e código no GitHub. Consulte docs/estado.md para verificações e limitações reais. Sincronização e exportação CSV permanecem futuras. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
 
 ## Antes de implementar
 
@@ -20,7 +20,7 @@ Usar tema escuro por padrão, cartões arredondados, hierarquia clara e navegaç
 
 ## Invariantes
 
-- Casa e Carro são espaços separados. Visão conjunta exige seleção explícita.
+- Despesas e Carro são espaços separados; HOME permanece como valor serializado para compatibilidade. Visão conjunta exige seleção explícita.
 - Dinheiro em unidades mínimas inteiras (centavos), moeda explícita e arredondamento documentado. Nunca usar ponto flutuante binário para dinheiro.
 - Compra e pagamento não são duas despesas: cartão e futura fatura não podem duplicar totais.
 - Data da compra é editável e distinta da data de criação do registro. Preservar fuso/offset.
@@ -41,3 +41,15 @@ Testar somas e arredondamento, filtros de período, exclusão/estorno, ausência
 O usuário pediu publicação no GitHub após o app ficar utilizável. Preparar código, licença escolhida, README curto, artefato instalável e revisão do conteúdo público. Não incluir documentos privados nem arquivos de outros projetos. Preferir metadados de autoria sem e-mail pessoal exposto; não inventar identidade. O nome é Keevo e a licença escolhida pelo usuário é GPL-3.0-only. O usuário solicitou um repositório open source público: não presumir que open source autoriza divulgar informações pessoais. Não solicitar aprovação repetida para ações já autorizadas; resolver apenas decisões que realmente faltarem.
 
 Descrição sugerida: “Meu app de gastos da casa e do carro, offline e sem complicação.”
+
+## Regras da versão 0.2.0
+
+O + central abre tipos separados: Casa, Abastecimento, Serviços, Alimentação, Outras e Lembrete. Não reintroduzir o formulário monolítico. Dados de localização, observações e cadastros auxiliares ficam em Mais detalhes. Veículo e data/hora continuam editáveis no topo.
+
+Preço/litro, litros e total usam BigDecimal; os dois últimos campos editados calculam o terceiro. Valores monetários são arredondados HALF_UP para centavos, volume/preço para 3 casas. Fontes ampliadas e telas estreitas recebem layout alternativo.
+
+Médias são calculadas em intervalos fechados entre dois tanques completos, somando parciais posteriores ao primeiro. Falta de hodômetro, leitura regressiva e abastecimento omitido quebram o intervalo. Não projetar km atual a partir de médias.
+
+O usuário rejeitou marcações sobre pneus no abastecimento. Manter apenas lembrete ocasional de calibragem (30 dias por padrão, editável/desativável). Avisos de lembretes são opt-in e genéricos na tela bloqueada.
+
+Importação CSV nunca substitui o banco: prévia, revisão de formato/colunas/unidades, confirmação e acréscimo transacional. Não inferir pagamento ausente como dinheiro/cartão. Arquivos pessoais nunca entram no Git. Migração do JSON 1 para 2 preserva registros e IDs; backups 2 não são destinados ao app antigo.

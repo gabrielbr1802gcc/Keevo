@@ -17,7 +17,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.keevo.core.*
 
-fun Space.label() = if (this == Space.HOME) "Casa" else "Carro"
+fun Space.label() = if (this == Space.HOME) "Despesas" else "Carro"
 
 @Composable fun <T> Choice(label: String, value: T, options: List<Pair<T, String>>, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }

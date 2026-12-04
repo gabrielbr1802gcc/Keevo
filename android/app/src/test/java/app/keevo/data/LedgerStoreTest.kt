@@ -66,4 +66,19 @@ class LedgerStoreTest {
         assertTrue(runCatching { store.load() }.isFailure)
         assertEquals("corrupt", db.ledger().read()!!.json)
     }
+    @Test fun `version one stored database is upgraded and survives another reopening`() = runBlocking {
+        val old = javaClass.classLoader!!.getResourceAsStream("keevo-v1.json")!!.bufferedReader().use { it.readText() }
+        db.ledger().write(LedgerRow(json = old))
+        val migrated = store.load()
+        assertEquals(15000L, migrated.expenses.single().amountCents)
+        assertEquals("example-car", migrated.expenses.single().vehicleId)
+        assertTrue(migrated.preferences.hideAmounts)
+        assertTrue(migrated.categories.any { it.group == "Outras" })
+        store.update { it.withTireReminder("example-car") }
+        db.close(); open()
+        val reloaded = store.load()
+        assertEquals(migrated.expenses, reloaded.expenses)
+        assertEquals(1, reloaded.reminders.size)
+        assertTrue(db.ledger().read()!!.json.contains("\"schemaVersion\": 2"))
+    }
 }

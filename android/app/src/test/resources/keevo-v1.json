@@ -1,0 +1,19 @@
+{
+  "format": "keevo-backup",
+  "schemaVersion": 1,
+  "appVersion": "0.1.0",
+  "exportedAt": "2026-11-01T12:00:00-03:00",
+  "data": {
+    "categories": [
+      {"id":"home-energy","space":"HOME","group":"Contas da casa","name":"Energia","archived":false,"updatedAt":"2026-11-01T12:00:00-03:00"},
+      {"id":"car-fuel","space":"CAR","group":"Carro","name":"Combustível","archived":false,"updatedAt":"2026-11-01T12:00:00-03:00"}
+    ],
+    "payments": [{"id":"cash","type":"CASH","name":"Dinheiro","color":4285454261,"lastFour":"","archived":false,"updatedAt":"2026-11-01T12:00:00-03:00"}],
+    "vehicles": [{"id":"example-car","name":"Carro fictício","archived":false,"updatedAt":"2026-11-01T12:00:00-03:00"}],
+    "merchants": [],
+    "expenses": [{"id":"old-fuel","space":"CAR","categoryId":"car-fuel","amountCents":15000,"currency":"BRL","occurredAt":"2026-11-01T12:00:00-03:00","zoneId":"America/Sao_Paulo","paymentId":"cash","merchantId":null,"vehicleId":"example-car","note":"Fixture inventada","place":"","latitude":null,"longitude":null,"fuelLiters":"30","odometer":"1000","fuelType":"Gasolina","fullTank":true,"createdAt":"2026-11-01T12:00:00-03:00","updatedAt":"2026-11-01T12:00:00-03:00"}],
+    "preferences": {"theme":"dark","startScreen":"history","defaultSpace":"HOME","hideAmounts":true,"showMerchant":true,"showPayment":true,"showTime":true,"newestFirst":true},
+    "filters": {"space":"HOME","from":"","until":"","categoryIds":[],"paymentIds":[],"merchantIds":[],"vehicleIds":[]},
+    "presets": []
+  }
+}

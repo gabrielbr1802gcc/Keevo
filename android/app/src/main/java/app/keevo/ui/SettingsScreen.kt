@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import app.keevo.KeevoViewModel
 import app.keevo.core.*
 
-@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit) {
+@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit, onDrivvo: () -> Unit = {}) {
     val p = ledger.preferences
     var section by remember { mutableStateOf("") }
     var paymentOpen by remember { mutableStateOf(false) }
@@ -63,14 +63,16 @@ import app.keevo.core.*
             }
         }
         item { HorizontalDivider() }
+        item { Heading("Trazer do Drivvo", "Importe o CSV de um veículo, confira as colunas e a prévia antes de salvar.") }
+        item { OutlinedButton(onClick = onDrivvo, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.DirectionsCar, null); Text(" Importar CSV do Drivvo") } }
         item { Heading("Backup e recuperação", "Atualizações preservam os dados. O JSON serve como cópia extra e permite trocar de instalação.") }
         item { Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.FileUpload, null); Text(" Exportar backup JSON") } }
         item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.FileDownload, null); Text(" Restaurar backup JSON") } }
         item { TextButton(onClick = vm::previewRecovery) { Text("Recuperar dados anteriores à última restauração") } }
         item { Text("O backup inclui locais registrados e não é criptografado. O backup automático do Android está desativado. Exporte antes de desinstalar ou trocar de aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item { HorizontalDivider() }
-        item { Heading("Keevo", "Versão 0.1.0 · GPL-3.0-only") }
-        item { Text("Feito para cuidar dos gastos da casa e do carro. Sem anúncios, sem conta e sem permissão de internet. Localização só quando você pedir.\n\nCSV, parcelas, receitas e sincronização ficam para versões futuras.", style = MaterialTheme.typography.bodyMedium) }
+        item { Heading("Keevo", "Versão ${app.keevo.BuildConfig.VERSION_NAME} · GPL-3.0-only") }
+        item { Text("Feito para cuidar dos gastos da casa e do carro. Sem anúncios, sem conta e sem permissão de internet. Localização só quando você pedir.\n\nExportação CSV, parcelas, receitas e sincronização ficam para versões futuras.", style = MaterialTheme.typography.bodyMedium) }
     }
     if (paymentOpen) PaymentEditor(editingPayment, { paymentOpen = false }) { saved -> vm.update("Pagamento salvo.") { it.copy(payments = it.payments.filterNot { p -> p.id == saved.id } + saved) }; paymentOpen = false }
     if (vehicleOpen) NameEditor(if (editingVehicle == null) "Novo veículo" else "Editar veículo", editingVehicle?.name ?: "", { vehicleOpen = false }) { name -> val vehicle = editingVehicle?.copy(name = name, updatedAt = now()) ?: Vehicle(name = name); vm.update("Veículo salvo.") { it.copy(vehicles = it.vehicles.filterNot { v -> v.id == vehicle.id } + vehicle) }; vehicleOpen = false }
@@ -98,7 +100,7 @@ import app.keevo.core.*
     var error by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onClose, title = { Text(if (existing == null) "Novo pagamento" else "Editar pagamento") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Choice("Tipo", type, listOf(PaymentType.CARD to "Cartão", PaymentType.PIX to "Pix", PaymentType.CASH to "Dinheiro"), { type = it })
+            Choice("Tipo", type, listOf(PaymentType.CARD to "Cartão", PaymentType.PIX to "Pix", PaymentType.CASH to "Dinheiro", PaymentType.UNKNOWN to "Não informado"), { type = it })
             TextEntry(name, { name = it.take(120) }, "Apelido")
             if (type == PaymentType.CARD) OutlinedTextField(lastFour, { lastFour = it.filter(Char::isDigit).take(4) }, label = { Text("Somente os 4 últimos dígitos") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf("B8B2FF", "6ED7B5", "87CEEB", "FFBD80", "FF8FA3").forEach { hex -> Box(Modifier.size(36.dp).background(Color(0xFF000000 or hex.toLong(16)), CircleShape).border(if (color == hex) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape).clickable { color = hex }) } }
@@ -118,7 +120,7 @@ import app.keevo.core.*
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (existing == null) {
                 Choice("Espaço", space, Space.entries.map { it to it.label() }, { space = it; group = if (it == Space.CAR) "Carro" else "Contas da casa" })
-                if (space == Space.HOME) Choice("Grupo", group, listOf("Contas da casa" to "Contas da casa", "Alimentação" to "Alimentação"), { group = it })
+                if (space == Space.HOME) Choice("Grupo", group, listOf("Contas da casa" to "Contas da casa", "Alimentação" to "Alimentação", "Outras" to "Outras"), { group = it })
             } else Text("${space.label()} · $group")
             TextEntry(name, { name = it.take(120) }, "Nome")
         }

@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: KeevoViewModel = viewModel()
             val ledger by vm.ledger.collectAsStateWithLifecycle()
-            KeevoTheme(ledger?.preferences?.theme ?: "dark") { KeevoApp(vm, ledger) }
+            KeevoTheme(ledger?.preferences?.theme ?: "dark") { KeevoApp(vm, ledger, intent?.getBooleanExtra("showReminders", false) == true) }
         }
     }
 }

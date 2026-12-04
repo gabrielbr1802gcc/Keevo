@@ -1,0 +1,74 @@
+package app.keevo.core
+
+import kotlinx.serialization.Serializable
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.*
+
+@Serializable enum class EntryKind { HOME, FUEL, SERVICE, FOOD, OTHER }
+fun kindOf(ledger: Ledger, expense: Expense): EntryKind = expense.entryKind ?: when {
+    expense.space == Space.CAR -> if (expense.fuelLiters != null) EntryKind.FUEL else EntryKind.SERVICE
+    ledger.categories.find { it.id == expense.categoryId }?.group == "Alimentação" -> EntryKind.FOOD
+    ledger.categories.find { it.id == expense.categoryId }?.group == "Outras" -> EntryKind.OTHER
+    else -> EntryKind.HOME
+}
+@Serializable data class Reminder(
+    val id: String = newId(), val title: String, val space: Space = Space.CAR,
+    val vehicleId: String? = null, val dueDate: String? = null,
+    val dueOdometer: String? = null, val repeatDays: Int? = null, val completed: Boolean = false, val createdAt: String = now()
+)
+object Reminders {
+    fun latestOdometer(ledger: Ledger, vehicleId: String, instant: Instant = Instant.now()): BigDecimal? = ledger.expenses
+        .filter { it.vehicleId == vehicleId && it.odometer != null && OffsetDateTime.parse(it.occurredAt).toInstant() <= instant }
+        .maxByOrNull { OffsetDateTime.parse(it.occurredAt).toInstant() }?.odometer?.toBigDecimal()
+    fun isDue(ledger: Ledger, reminder: Reminder, today: LocalDate = LocalDate.now()): Boolean = !reminder.completed && (
+        (reminder.dueDate?.let { LocalDate.parse(it) <= today } ?: false) ||
+            (reminder.dueOdometer?.let { target -> reminder.vehicleId?.let { latestOdometer(ledger, it)?.let { km -> km >= BigDecimal(target) } } } ?: false))
+}
+
+enum class FuelField { PRICE, VOLUME, TOTAL }
+data class FuelValues(val price: String, val volume: String, val total: String)
+object FuelMath {
+    fun decimal(text: String): BigDecimal {
+        require(text.matches(Regex("[0-9]+([.,][0-9]{1,3})?")) && text.length <= 16) { "Use um número positivo com até 3 casas decimais." }
+        return BigDecimal(text.replace(',', '.')).also { require(it > BigDecimal.ZERO) { "O número deve ser positivo." } }
+    }
+    fun complete(price: String, volume: String, total: String, target: FuelField): FuelValues {
+        fun display(value: BigDecimal, scale: Int) = value.setScale(scale, RoundingMode.HALF_UP).toPlainString().replace('.', ',')
+        return when (target) {
+            FuelField.TOTAL -> FuelValues(price, volume, display(decimal(price).multiply(decimal(volume)), 2))
+            FuelField.VOLUME -> FuelValues(price, display(BigDecimal.valueOf(Money.parse(total), 2).divide(decimal(price), 3, RoundingMode.HALF_UP), 3), total)
+            FuelField.PRICE -> FuelValues(display(BigDecimal.valueOf(Money.parse(total), 2).divide(decimal(volume), 3, RoundingMode.HALF_UP), 3), volume, total)
+        }
+    }
+}
+data class FuelSegment(val distance: BigDecimal, val liters: BigDecimal, val days: Long) {
+    val kmPerLiter: BigDecimal get() = distance.divide(liters, 2, RoundingMode.HALF_UP)
+}
+object FuelStats {
+    fun segments(ledger: Ledger, vehicleId: String): List<FuelSegment> {
+        val rows = ledger.expenses.filter { it.vehicleId == vehicleId && it.fuelLiters != null }.sortedBy { OffsetDateTime.parse(it.occurredAt).toInstant() }
+        val result = mutableListOf<FuelSegment>()
+        var anchor: Expense? = null
+        var volume = BigDecimal.ZERO
+        var previousKm: BigDecimal? = null
+        for (row in rows) {
+            val km = row.odometer?.toBigDecimal()
+            if (row.missedPrevious || km == null || (previousKm != null && km <= previousKm)) { anchor = null; volume = BigDecimal.ZERO }
+            if (anchor != null) volume += BigDecimal(row.fuelLiters!!)
+            if (row.fullTank && km != null) {
+                anchor?.let { start ->
+                    val distance = km - BigDecimal(start.odometer!!)
+                    val days = Duration.between(OffsetDateTime.parse(start.occurredAt).toInstant(), OffsetDateTime.parse(row.occurredAt).toInstant()).toDays()
+                    if (distance > BigDecimal.ZERO && volume > BigDecimal.ZERO && days >= 0) result += FuelSegment(distance, volume, days)
+                }
+                anchor = row; volume = BigDecimal.ZERO
+            }
+            previousKm = km
+        }
+        return result
+    }
+    fun average(segments: List<FuelSegment>): BigDecimal? = if (segments.isEmpty()) null else segments.fold(BigDecimal.ZERO) { a, v -> a + v.distance }.divide(segments.fold(BigDecimal.ZERO) { a, v -> a + v.liters }, 2, RoundingMode.HALF_UP)
+}
+
+fun Ledger.withTireReminder(vehicleId: String): Ledger = if (reminders.any { it.id == "tires-$vehicleId" }) this else copy(reminders = reminders + Reminder(id = "tires-$vehicleId", title = "Conferir a calibragem dos pneus", vehicleId = vehicleId, dueDate = LocalDate.now().plusDays(30).toString(), repeatDays = 30))

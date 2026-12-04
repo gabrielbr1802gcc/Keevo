@@ -48,11 +48,65 @@ class KeevoUiTest {
         compose.onNodeWithText("1 compra").performScrollTo().assertIsDisplayed()
         capture("reports")
     }
+    @Test fun `refueling form derives total and keeps optional details collapsed`() {
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        var saved: Expense? = null
+        compose.setContent { KeevoTheme("dark") { Surface { ExpenseEditor(ledger, null, {}, { e, _ -> saved = e }, {}, initialKind = EntryKind.FUEL) } } }
+        compose.onNodeWithText("R$/L").performTextInput("5,99")
+        compose.onNodeWithText("Litros").performTextInput("20")
+        compose.onNodeWithText("Total R$").assertTextContains("119,80")
+        compose.onNodeWithText("Observações (opcional)").assertDoesNotExist()
+        compose.onNodeWithText("Sim, completo").performScrollTo().performClick()
+        capture("refueling")
+        compose.onNodeWithText("Salvar lançamento").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(11980L, saved?.amountCents); assertEquals("20", saved?.fuelLiters); assertEquals(EntryKind.FUEL, saved?.entryKind); assertTrue(saved?.fullTank == true) }
+    }
+    @Test fun `large font uses fallback fuel layout and still saves`() {
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        var saved: Expense? = null
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2.625f, 1.6f)) {
+                KeevoTheme("dark") { Surface { ExpenseEditor(ledger, null, {}, { e, _ -> saved = e }, {}, initialKind = EntryKind.FUEL) } }
+            }
+        }
+        compose.onNodeWithText("R$/L").performScrollTo().performTextInput("5")
+        compose.onNodeWithText("Total R$").performScrollTo().performTextInput("100")
+        compose.onNodeWithText("Litros").assertTextContains("20,000")
+        compose.onNodeWithText("Não, parcial").performScrollTo().performClick()
+        compose.onNodeWithText("Salvar lançamento").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(10000L, saved?.amountCents) }
+    }
+    @Test fun `CSV preview requires units and explicit confirmation before import`() {
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        val document = DrivvoCsv.read("Abastecimentos\nData;Valor total;Litros\n01/11/2026;100;20")
+        var imported: CsvOptions? = null
+        compose.setContent { KeevoTheme("dark") { Surface { DrivvoImportScreen(ledger, document, false, {}, { imported = it }, {}) } } }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Importar 1 lançamentos").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Importar 1 lançamentos").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("O arquivo usa reais, km e litros").performScrollTo()
+        compose.onAllNodes(isToggleable())[0].performClick()
+        compose.onNodeWithText("Importar 1 lançamentos").performScrollTo().performClick()
+        compose.runOnIdle { assertNull(imported) }
+        compose.onNodeWithText("Confirmar importação?").assertIsDisplayed()
+        compose.onNodeWithText("Importar", useUnmergedTree = true).performClick()
+        compose.runOnIdle { assertEquals("car", imported?.vehicleId) }
+    }
+    @Test fun `monthly tire reminder can be edited without refueling flags`() {
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício"))).withTireReminder("car")
+        var saved: Reminder? = null
+        compose.setContent { KeevoTheme("dark") { Surface { ReminderEditor(ledger, {}, { saved = it }, existing = ledger.reminders.single()) } } }
+        compose.onNodeWithText("Repetir a cada (dias, opcional)").performScrollTo().performTextClearance()
+        compose.onNodeWithText("Repetir a cada (dias, opcional)").performTextInput("45")
+        compose.onNodeWithText("Salvar lembrete").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("tires-car", saved?.id); assertEquals(45, saved?.repeatDays) }
+    }
     private fun capture(name: String) {
         val target = File("build/keevo-screenshots/$name.png")
         target.parentFile?.mkdirs()
         compose.runOnIdle {
-            val view = compose.activity.window.decorView
+            val global = org.robolectric.util.ReflectionHelpers.callStaticMethod<Any>(Class.forName("android.view.WindowManagerGlobal"), "getInstance")
+            val windows = org.robolectric.util.ReflectionHelpers.getField<List<android.view.View>>(global, "mViews")
+            val view = windows.lastOrNull { it.visibility == android.view.View.VISIBLE && it.width > 0 } ?: compose.activity.window.decorView
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(android.graphics.Canvas(bitmap))
             target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

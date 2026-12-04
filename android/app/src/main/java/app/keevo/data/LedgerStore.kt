@@ -18,7 +18,8 @@ data class LedgerRow(@PrimaryKey val id: Int = 1, val json: String)
 @Database(entities = [LedgerRow::class], version = 1, exportSchema = true)
 abstract class KeevoDatabase : RoomDatabase() { abstract fun ledger(): LedgerDao }
 
-class LedgerStore(private val context: Context, private val db: KeevoDatabase) {
+class LedgerStore(private val context: Context, private val db: KeevoDatabase) : java.io.Closeable {
+    override fun close() = db.close()
     private val mutex = Mutex()
     suspend fun load(): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
         db.withTransaction {

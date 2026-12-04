@@ -45,3 +45,13 @@ Sem analytics, publicidade, conta obrigatória ou transmissão silenciosa. Não 
 ## Decisões abertas
 
 Nome definido: Keevo. Licença escolhida: GPL-3.0-only. Permanecem abertas: distribuição em lojas; preferência por eventual iOS/web; provedor e modelo de confiança da sincronização; necessidade de parcelas, vencimentos, recorrências, receitas e anexos. Estes últimos não bloqueiam o registro inicial e não são recursos prometidos do MVP.
+
+## Revisão aprovada para 0.2.0
+
+A navegação principal passa a Carro e Despesas, com seletor central no topo. Casa passa a ser um tipo de Despesas, ao lado de Alimentação e Outras. O + central da barra inferior abre os tipos de lançamento e Lembrete. As abas de edição permitem alternar tipos sem uma lista longa de todos os campos.
+
+Abastecimento concentra veículo e data/hora em controles discretos editáveis, combustível em seleção, hodômetro e uma linha de preço/L, litros e total com cálculo de qualquer terceiro valor. A confirmação de tanque cheio/parcial alimenta médias por intervalos completos. Serviços reúne manutenção, impostos, estacionamento e outros no seletor de categoria. Local, observações, GPS e cadastros extras ficam recolhidos.
+
+O feedback sobre pneus foi esclarecido: não incluir marcação de pneus no abastecimento. Criar apenas lembrete ocasional de calibragem, padrão de 30 dias, com edição, adiamento e desativação. Lembretes manuais aceitam data ou hodômetro, e avisos locais opcionais.
+
+Importar CSV do Drivvo em Ajustes com prévia, destino, formato numérico/data, associação de colunas, erros por linha e opção explícita de importar apenas válidas. Despesas, serviços e abastecimentos suportados em km/L/BRL; não substituir registros existentes. Exportação CSV segue futura. README em inglês; interface permanece em português.

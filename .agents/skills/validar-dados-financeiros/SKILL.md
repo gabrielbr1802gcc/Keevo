@@ -14,3 +14,5 @@ Para JSON, verificar ida e volta de todos os cadastros e vínculos, versões ant
 Para Room, manter schemas e testar migração de banco preenchido; nunca substituir falha por limpeza. Para futura sincronização, verificar idempotência, conflitos, exclusão e reconexão; não presumir que timestamp resolve concorrência.
 
 Antes de publicar artefatos, verificar ausência de bancos, backups, coordenadas reais, credenciais e chaves de assinatura nos arquivos destinados ao GitHub e no APK. Relatar o alcance da revisão sem prometer ausência absoluta de exposição. Documentar os comandos executados e riscos concretos restantes.
+
+Para CSV do Drivvo, testar seções, aspas, quebras de linha, decimais, datas, unidades não suportadas e reimportação idempotente. Não omitir linhas inválidas sem opção explícita do usuário. Verificar migração de JSON 1 e banco existente antes de distribuir JSON 2.

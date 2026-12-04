@@ -1,25 +1,49 @@
 # Keevo
 
-Meu app de gastos da casa e do carro, offline e sem complicação.
+My offline app for everyday expenses and car costs.
 
-Android 8 ou superior. Tema escuro, histórico configurável, categorias da casa e alimentação, veículos, abastecimentos, pagamentos com cores e final de cartão, localização opcional e relatórios filtráveis por período, categoria, estabelecimento e pagamento.
+[Download the Android APK](https://github.com/gabrielbr1802gcc/Keevo/releases/latest) · [GPL-3.0 license](LICENSE)
 
-[Baixar o APK](https://github.com/gabrielbr1802gcc/Keevo/releases/latest) · [Licença GPL-3.0](LICENSE)
+Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
-## Instalar e guardar seus dados
+## What's included
 
-Baixe `Keevo-0.1.0.apk` na seção Releases, abra no Android e autorize a instalação pelo aplicativo usado para baixar. Nas próximas versões, instale por cima, sem desinstalar.
+- Separate **Car** and **Expenses** views, selected from the top bar.
+- A large **+** button for Home, Refueling, Services, Food, Other expenses, and Reminders.
+- Short entry forms, editable vehicle/date/time controls, and optional details tucked away.
+- A refueling row with **price per liter, liters, and total**: enter any two to calculate the third.
+- Full/partial tank records and fuel economy from complete full-to-full intervals, including intermediate partial refuelings.
+- Custom payment colors, card last-four digits, optional location, configurable history, and filtered reports.
+- **Drivvo CSV import** with preview, column mapping, destination vehicle, validation, and duplicate detection.
+- Local reminders by date or recorded odometer. An occasional tire-pressure reminder is created for each vehicle you use; it can be edited or disabled. There is no tire checkbox in refueling forms.
+- Versioned JSON backup and transactional restore, including compatibility with Keevo 0.1.0 backups.
 
-Em **Ajustes → Exportar backup JSON**, salve uma cópia antes de trocar de aparelho ou desinstalar. Para recuperar, escolha **Restaurar backup JSON** e confira a prévia: a restauração substitui os dados atuais. A versão anterior à última restauração pode ser recuperada nos ajustes.
+## Install and update
 
-O app não pede internet nem tem anúncios ou conta. Localização só é solicitada ao tocar em “Usar minha localização”. Banco e JSON não têm criptografia adicional; guarde seus backups em local privado. O backup automático do Android está desativado.
+Download `Keevo-0.2.0.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
 
-## Compilar
+Before changing devices or uninstalling, use **Ajustes → Exportar backup JSON**. To restore, choose **Restaurar backup JSON** and review the confirmation: restoration replaces current data. The state before the last restoration can be recovered from Settings.
 
-Requer JDK 17 e Android SDK 35. Abra `android/` no Android Studio ou configure o SDK em `android/local.properties`:
+## Import from Drivvo
+
+Export the selected vehicle's History as CSV in Drivvo. In Keevo, open **Ajustes → Importar CSV do Drivvo**, choose the file and destination vehicle, and review the preview before confirming.
+
+Portuguese and English refueling, service, and expense sections are supported. Choose the correct decimal format and day/month order; ISO dates are also accepted. Columns can be adjusted in the preview. This version expects **BRL, kilometers, and liters**; it does not convert foreign currencies, miles, gallons, charging sessions, or multiple fuels in one record. Unsupported and invalid rows are reported. Importing only valid rows requires an explicit choice.
+
+Imported records retain stable fingerprints, so importing the same records again does not duplicate them. Payment defaults to **Not specified (Drivvo)** rather than guessing cash or a card; you can explicitly select one payment method for the entire import. The original CSV stays on your device and is never uploaded.
+
+## Reminders and privacy
+
+Notification alerts are optional and can be enabled in **Lembretes**. Android controls delivery time for the daily background check; these are not exact-time alarms. Each due reminder is notified once per due date/odometer target. Distance reminders use the latest recorded odometer, not background tracking or predicted mileage. Monthly tire reminders can be postponed, edited, or disabled.
+
+No account, advertising, analytics, or internet permission. Location is requested only after you tap **Usar minha localização**. Local data, exported JSON, and the internal recovery copy do not have additional Keevo encryption. Keep backups private. Android automatic backup/device transfer is disabled.
+
+## Build and test
+
+Requires JDK 17 and Android SDK 35. Open `android/` in Android Studio or point `android/local.properties` to your SDK:
 
 ```properties
-sdk.dir=/caminho/do/android-sdk
+sdk.dir=/path/to/android-sdk
 ```
 
 ```sh
@@ -27,10 +51,12 @@ cd android
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-O APK de desenvolvimento fica em `android/app/build/outputs/apk/debug/`. Os testes usam dados fictícios e Robolectric, sem aparelho conectado. Para distribuição, configure sua própria assinatura conforme [distribuição](docs/distribuicao.md). APKs assinados com outra chave não atualizam a distribuição original.
+Debug APKs are written to `android/app/build/outputs/apk/debug/`. Automated Android tests use Robolectric and synthetic records. GPS, notification delivery, installation, and file pickers still need verification on physical devices.
 
-## Próximas versões
+Release signing is optional for contributors and uses private local configuration. See [distribution notes](docs/distribuicao.md). A build signed with a different key cannot update the original release. Never commit signing keys or personal backups.
 
-CSV, sincronização opcional, parcelas e contas recorrentes. Estes recursos ainda não estão implementados. A primeira versão tem relatórios por valor/frequência e preço por litro; não calcula consumo médio do veículo.
+## Next
 
-[Arquitetura](docs/arquitetura.md) · [Plano](docs/etapas.md) · [Verificações e limitações](docs/estado.md)
+CSV export, optional synchronization, installments, recurring bills, income, and attachments remain planned. One expense currently has one category and one payment method. Fuel economy requires a consistent sequence with odometer readings; use the missed-refueling option when an entry is missing.
+
+[Architecture](docs/arquitetura.md) · [Roadmap](docs/etapas.md) · [Verification and limitations](docs/estado.md)

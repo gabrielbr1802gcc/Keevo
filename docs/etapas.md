@@ -41,3 +41,7 @@ Registrar comandos reais de build/teste e limitações do ambiente. Automatizar 
 ## Progresso da versão 0.1.0
 
 Etapas 1 a 4 implementadas e verificadas por testes JVM/Android simulados. A etapa 5 inclui APK release assinado e publicação do código e artefato no GitHub; validação de instalação/atualização no celular permanece pendente por falta de aparelho conectado. Etapas 6 e 7 permanecem futuras. A assinatura original deve ser preservada em todas as próximas releases.
+
+## Progresso da versão 0.2.0
+
+Revisão de navegação (Carro/Despesas e + central), formulários por tipo, cálculo automático de abastecimento, médias por tanques completos, lembretes e importação CSV do Drivvo. Compatibilidade do banco e backup da 0.1.0 validada com fixtures sintéticas. README convertido para inglês por pedido do usuário. Conferir resultados finais e limitações em estado.md. Exportação CSV, sincronização e recursos posteriores seguem no plano.

@@ -13,7 +13,7 @@ fun now(): String = OffsetDateTime.now().toString()
 const val MAX_CENTS = 999_999_999_999L
 
 @Serializable enum class Space { HOME, CAR }
-@Serializable enum class PaymentType { CASH, PIX, CARD }
+@Serializable enum class PaymentType { CASH, PIX, CARD, UNKNOWN }
 @Serializable data class Category(val id: String = newId(), val space: Space, val group: String, val name: String, val archived: Boolean = false, val updatedAt: String = now())
 @Serializable data class PaymentMethod(val id: String = newId(), val type: PaymentType, val name: String, val color: Long = 0xFFB8B2FF, val lastFour: String = "", val archived: Boolean = false, val updatedAt: String = now()) {
     val label: String get() = if (type == PaymentType.CARD) "$name • $lastFour" else name
@@ -28,12 +28,16 @@ const val MAX_CENTS = 999_999_999_999L
     val note: String = "", val place: String = "", val latitude: Double? = null,
     val longitude: Double? = null, val fuelLiters: String? = null,
     val odometer: String? = null, val fuelType: String = "", val fullTank: Boolean = false,
-    val createdAt: String = now(), val updatedAt: String = now()
+    val createdAt: String = now(), val updatedAt: String = now(),
+    val entryKind: EntryKind? = null, val unitPrice: String? = null,
+    val missedPrevious: Boolean = false,
+    val importKey: String? = null
 )
 @Serializable data class Preferences(
     val theme: String = "dark", val startScreen: String = "history", val defaultSpace: Space = Space.HOME,
     val hideAmounts: Boolean = false, val showMerchant: Boolean = true, val showPayment: Boolean = true,
-    val showTime: Boolean = true, val newestFirst: Boolean = true
+    val showTime: Boolean = true, val newestFirst: Boolean = true,
+    val selectedVehicleId: String? = null, val notificationsEnabled: Boolean = false
 )
 @Serializable data class Filters(
     val space: Space? = Space.HOME, val from: String = "", val until: String = "",
@@ -45,13 +49,15 @@ const val MAX_CENTS = 999_999_999_999L
     val categories: List<Category> = emptyList(), val payments: List<PaymentMethod> = emptyList(),
     val vehicles: List<Vehicle> = emptyList(), val merchants: List<Merchant> = emptyList(),
     val expenses: List<Expense> = emptyList(), val preferences: Preferences = Preferences(),
-    val filters: Filters = Filters(), val presets: List<ReportPreset> = emptyList()
+    val filters: Filters = Filters(), val presets: List<ReportPreset> = emptyList(),
+    val reminders: List<Reminder> = emptyList()
 )
 
 fun initialLedger(): Ledger {
     val categories = listOf(
         Triple(Space.HOME, "Contas da casa", listOf("Energia", "Água", "Aluguel", "Internet", "Gás", "Manutenção", "Outros")),
         Triple(Space.HOME, "Alimentação", listOf("Mercado", "Feira", "Refeições", "Delivery")),
+        Triple(Space.HOME, "Outras", listOf("Outras despesas")),
         Triple(Space.CAR, "Carro", listOf("Combustível", "Manutenção", "Seguro", "Impostos", "Estacionamento", "Outros"))
     ).flatMap { (space, group, names) -> names.map { Category(id = "${space.name}-$group-$it", space = space, group = group, name = it) } }
     return Ledger(categories = categories, payments = listOf(

@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -24,7 +28,7 @@ private val dayFormat = DateTimeFormatter.ofPattern("dd 'de' MMMM, yyyy", Locale
 private fun period(filters: Filters): String = if (filters.from.isEmpty() && filters.until.isEmpty()) "Todo o período" else "${filters.from.ifEmpty { "Início" }} → ${filters.until.ifEmpty { "Sem limite final" }}"
 @Composable private fun ScopeChips(space: Space?, onSpace: (Space?) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Space.HOME to "Casa", Space.CAR to "Carro", null to "Ambos").forEach { (value, name) -> FilterChip(selected = space == value, onClick = { onSpace(value) }, label = { Text(name) }) }
+        listOf(Space.HOME to "Despesas", Space.CAR to "Carro", null to "Ambos").forEach { (value, name) -> FilterChip(selected = space == value, onClick = { onSpace(value) }, label = { Text(name) }) }
     }
 }
 @Composable fun SummaryCard(ledger: Ledger, expenses: List<Expense>) {
@@ -32,7 +36,7 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("TOTAL SELECIONADO", style = MaterialTheme.typography.labelMedium)
             Text(if (ledger.preferences.hideAmounts) "R$ ••••" else Money.format(Money.sum(expenses)), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text("${expenses.size} ${if (expenses.size == 1) "lançamento" else "lançamentos"} · ${ledger.filters.space?.label() ?: "Casa + Carro"}", style = MaterialTheme.typography.bodyMedium)
+            Text("${expenses.size} ${if (expenses.size == 1) "lançamento" else "lançamentos"} · ${ledger.filters.space?.label() ?: "Despesas + Carro"}", style = MaterialTheme.typography.bodyMedium)
             Text(period(ledger.filters), style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -42,9 +46,9 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
     val expenses = filtered.sortedWith(if (ledger.preferences.newestFirst) compareByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() } else compareBy { OffsetDateTime.parse(it.occurredAt).toInstant() })
     val grouped = expenses.groupBy { OffsetDateTime.parse(it.occurredAt).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Heading("Seu dia, em contas.", "Tudo registrado. Tudo no seu controle.") }
-        item { ScopeChips(ledger.filters.space, onSpace) }
+        item { Heading(if (ledger.filters.space == Space.CAR) "Seu carro, em dia." else "Seu dia, em contas.", "Tudo registrado. Tudo no seu controle.") }
         item { SummaryCard(ledger, filtered) }
+        if (ledger.filters.space == Space.CAR) item { FuelOverview(ledger) }
         item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Histórico", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold); TextButton(onClick = onFilter) { Icon(Icons.Rounded.FilterList, null, Modifier.size(18.dp)); Text(" Filtros") } } }
         if (expenses.isEmpty()) item { EmptyState("Nenhum lançamento por aqui", "Adicione um gasto ou ajuste os filtros para começar.", onAdd) }
         grouped.forEach { (date, rows) ->
@@ -81,7 +85,6 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
     val max = rows.maxOfOrNull { it.second } ?: 1L
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 110.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Heading("Entenda seus gastos", "Escolha o que entra na conta.") }
-        item { ScopeChips(ledger.filters.space) { space -> update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } } }
         item { SummaryCard(ledger, selected) }
         item { OutlinedButton(onClick = onFilter, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Tune, null); Text(" Período e itens incluídos") } }
         item { Choice("Agrupar por", grouping, listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento"), { grouping = it }) }
@@ -94,7 +97,7 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
                     Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Text(if (metric == "frequency") "$value ${if (value == 1L) "compra" else "compras"}" else if (ledger.preferences.hideAmounts) "••••" else Money.format(value), fontWeight = FontWeight.SemiBold)
                 }
-                LinearProgressIndicator(progress = { if (max == 0L) 0f else value.toFloat() / max.toFloat() }, modifier = Modifier.fillMaxWidth().height(12.dp), color = if (metric == "frequency") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                RoundedChartBar(if (max == 0L) 0f else value.toFloat() / max.toFloat(), if (metric == "frequency") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
             }
         }
         item { Text("${period(ledger.filters)} · Horário local do dispositivo. Exclusões não entram no cálculo. Estornos e conversão de moedas ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -124,7 +127,7 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
             MultiFilter("Categorias", ledger.categories.filter { filters.space == null || it.space == filters.space }.map { it.id to "${it.group} · ${it.name}${if (it.archived) " (arquivada)" else ""}" }, filters.categoryIds) { filters = filters.copy(categoryIds = it) }
             MultiFilter("Pagamentos", ledger.payments.map { it.id to it.label }, filters.paymentIds) { filters = filters.copy(paymentIds = it) }
             MultiFilter("Estabelecimentos", listOf("none" to "Sem estabelecimento") + ledger.merchants.map { it.id to it.name }, filters.merchantIds) { filters = filters.copy(merchantIds = it) }
-            if (filters.space != Space.HOME) MultiFilter("Veículos", listOf("none" to "Sem veículo (Casa)") + ledger.vehicles.map { it.id to it.name }, filters.vehicleIds) { filters = filters.copy(vehicleIds = it) }
+            if (filters.space != Space.HOME) MultiFilter("Veículos", listOf("none" to "Sem veículo (Despesas)") + ledger.vehicles.map { it.id to it.name }, filters.vehicleIds) { filters = filters.copy(vehicleIds = it) }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             Button(onClick = { try { Reports.select(ledger, filters); onApply(filters) } catch (_: Exception) { error = "Confira as datas e a ordem do período (AAAA-MM-DD)." } }, modifier = Modifier.fillMaxWidth()) { Text("Aplicar filtros") }
         }
@@ -135,5 +138,28 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
     OutlinedCard(Modifier.fillMaxWidth()) {
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) { Text("$title · ${if (selected.isEmpty()) "todos" else "${selected.size} selecionados"}", Modifier.weight(1f)); Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) }
         if (expanded) options.forEach { (id, name) -> Row(Modifier.fillMaxWidth().clickable { onChange(if (id in selected) selected - id else selected + id) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(id in selected, { onChange(if (it) selected + id else selected - id) }); Text(name, Modifier.weight(1f)) } }
+    }
+}
+
+@Composable private fun RoundedChartBar(fraction: Float, color: Color) {
+    val progress by animateFloatAsState(fraction.coerceIn(0f, 1f), label = "chart-bar")
+    Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(color.copy(alpha = .6f), color))))
+    }
+}
+@Composable private fun FuelOverview(ledger: Ledger) {
+    val vehicles = ledger.vehicles.filter { !it.archived && (ledger.filters.vehicleIds.isEmpty() || it.id in ledger.filters.vehicleIds) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        vehicles.forEach { vehicle ->
+            val segments = FuelStats.segments(ledger, vehicle.id)
+            val average = FuelStats.average(segments)
+            OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(vehicle.name, style = MaterialTheme.typography.titleSmall)
+                Text(average?.let { "${it.toPlainString().replace('.', ',')} km/L · ${segments.size} intervalos completos" } ?: "A média aparece com dois tanques completos e hodômetro.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+                val days = segments.sumOf { it.days }
+                if (days > 0) Text("${segments.fold(java.math.BigDecimal.ZERO) { a, v -> a + v.distance }.divide(java.math.BigDecimal(days), 1, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',')} km/dia nos intervalos registrados", style = MaterialTheme.typography.bodySmall)
+                Text("Histórico completo do veículo · não representa uma previsão de autonomia.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } }
+        }
     }
 }
