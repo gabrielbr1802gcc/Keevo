@@ -1,0 +1,38 @@
+package app.keevo.ui
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import app.keevo.MainActivity
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], qualifiers = "w411dp-h891dp-420dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MainActivityTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun `cold start opens history and saves first offline purchase`() {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Seu dia, em contas.").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Lançamento", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Valor (R$)").performTextInput("18,50")
+        compose.onNodeWithText("Estabelecimento (opcional)").performScrollTo().performTextInput("Loja de teste")
+        compose.onNodeWithText("Salvar lançamento").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Loja de teste").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Loja de teste").assertIsDisplayed()
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/keevo-screenshots/app-history.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        compose.onNodeWithText("Ajustes").performClick()
+        compose.onNodeWithText("Do seu jeito").assertIsDisplayed()
+    }
+}

@@ -1,0 +1,43 @@
+# Plano de implementação
+
+## 0 — Preparação (concluída)
+
+Especificação, AGENTS.md, índice e duas skills locais concluídos. O estado da implementação está em [estado.md](estado.md).
+
+## 1 — Base Android e primeira fatia utilizável
+
+Validar toolchain e versões; criar projeto independente, tema escuro e navegação. Implementar banco, categorias iniciais, pagamentos, compra de Casa e histórico persistente. Incluir edição, exclusão e validação. Critério: registrar uma compra offline, reiniciar e recuperar os mesmos dados.
+
+## 2 — Portabilidade antes da distribuição
+
+Implementar JSON versionado, exportação pelo seletor de arquivos e restauração validada/transacional. Migrações preservam dados. Critério: exportar cadastros, registros e preferências; restaurar em instalação limpa e comparar conteúdo; arquivo corrompido ou incompatível não altera o banco.
+
+## 3 — Casa e Carro completos no escopo inicial
+
+Separar espaços; categorias e pagamentos configuráveis; veículos e abastecimentos; estabelecimento, hora editável e localização opcional. Configurar histórico e tela inicial. Critério: negar localização e ainda concluir compra; nenhuma consulta de Casa mistura Carro por padrão.
+
+## 4 — Relatórios iniciais
+
+Totais e gráficos por período, categoria e estabelecimento; filtros de espaço, pagamento e veículo. Alternar frequência e valor. Critério: total do gráfico corresponde aos registros elegíveis; maior gasto e maior frequência podem apontar estabelecimentos diferentes.
+
+## 5 — Entrega instalável e GitHub
+
+Validar jornada offline em emulador/dispositivo e atualização mantendo dados. Gerar APK, documentar instalação e limitações, escolher licença/nome, preparar publicação com descrição sucinta e revisar arquivos/metadados públicos. Verificar credenciais e ferramentas disponíveis para GitHub somente quando necessário. Não afirmar publicação ou instalação sem verificar o resultado.
+
+A primeira versão pública deve cobrir etapas 1 a 4, com backup JSON operacional. APK de debug pode servir para teste identificado como tal; distribuição durável exige estratégia de assinatura. Guardar chave privada fora do repositório.
+
+## 6 — Evoluções independentes
+
+CSV filtrado; presets avançados; rateio e itens; contas recorrentes e vencimentos; parcelas/faturas sem dupla contagem; anexos; lembretes locais; indicadores de consumo veicular quando houver dados adequados. Ordenar conforme uso real, sem bloquear a base.
+
+## 7 — Sincronização opcional
+
+Definir serviço/modelo de confiança e uso em família. Implementar protocolo, conflitos, exclusões e segurança somente depois de validar backup e migrações. Critério: operar offline e reconciliar dois dispositivos sem perda ou duplicação; comportamento de conflitos documentado.
+
+## Verificação por entrega
+
+Registrar comandos reais de build/teste e limitações do ambiente. Automatizar regras monetárias, persistência e recuperação; testar permissões e arquivos na plataforma. Capturas e demonstrações usam dados fictícios. Cada entrega relata recursos concluídos e pendências concretas.
+
+## Progresso da versão 0.1.0
+
+Etapas 1 a 4 implementadas e verificadas por testes JVM/Android simulados. A etapa 5 inclui APK release assinado e publicação do código e artefato no GitHub; validação de instalação/atualização no celular permanece pendente por falta de aparelho conectado. Etapas 6 e 7 permanecem futuras. A assinatura original deve ser preservada em todas as próximas releases.

@@ -1,0 +1,43 @@
+# Keevo — instruções de trabalho
+
+Nome definido pelo usuário. App pessoal open source de despesas da casa e do carro, inspirado na riqueza dos registros do Drivvo, com identidade própria e modo escuro. Interface e documentação do produto em português brasileiro; identificadores de código em inglês.
+
+## Escopo desta entrega
+
+O trabalho atual implementa o app Android Keevo e prepara distribuição instalável e código no GitHub. Consulte docs/estado.md para verificações e limitações reais. Sincronização e CSV permanecem futuros. Não confundir planejamento com funcionalidade entregue.
+
+## Antes de implementar
+
+Ler [produto](docs/produto.md), [arquitetura](docs/arquitetura.md), [etapas](docs/etapas.md) e o índice [skills.md](skills.md). Consultar somente a skill relevante à tarefa. Registrar decisões novas e suas consequências. Não alterar outros projetos da pasta de trabalho.
+
+Android nativo com Kotlin, Compose e Room é a proposta inicial, coerente com o app de faltas existente. Confirmar a viabilidade técnica no início da implementação; não adicionar backend, login ou dependência de rede ao caminho principal. Consultar documentação oficial atual ao selecionar versões e APIs. Não fixar versões por memória nem instalar ferramentas globalmente sem necessidade.
+
+## Referência visual
+
+A referência consultada foi o tema Android de `../appF/android/app/src/main/java/br/com/appf/ui/Theme.kt`. Referência estética apenas: fundo #121117, superfície #1D1B23, texto #F0EDF5, primária #B8B2FF, secundária #6ED7B5 e erro #FFB3B8. Não depender desse arquivo em build, copiar dados acadêmicos ou reutilizar regras de frequência.
+
+Usar tema escuro por padrão, cartões arredondados, hierarquia clara e navegação de uma mão. Oferecer escolha de tema nas configurações. Preservar contraste, tamanho de fonte do sistema, descrições acessíveis e alvos de toque adequados. Cor de pagamento sempre acompanhada por nome/ícone.
+
+## Invariantes
+
+- Casa e Carro são espaços separados. Visão conjunta exige seleção explícita.
+- Dinheiro em unidades mínimas inteiras (centavos), moeda explícita e arredondamento documentado. Nunca usar ponto flutuante binário para dinheiro.
+- Compra e pagamento não são duas despesas: cartão e futura fatura não podem duplicar totais.
+- Data da compra é editável e distinta da data de criação do registro. Preservar fuso/offset.
+- Localização é opcional, pontual e iniciada pelo usuário. Recusa de permissão não impede salvar.
+- Cartões guardam apenas apelido e últimos quatro dígitos. Nunca número completo, CVV ou credenciais bancárias.
+- Backups JSON têm versão, validação e restauração transacional. Nunca apagar dados por falha de migração ou importação.
+- Atualizações preservam banco e identificador do app. Assinatura estável é necessária para atualizar APK sem desinstalar.
+- Dados financeiros reais, backups, coordenadas, endereços, chaves e identificadores pessoais ficam fora do Git, logs e exemplos públicos.
+
+## Implementação e validação
+
+Separar domínio, persistência, interface e adaptadores de plataforma. Preferir entregas verticais utilizáveis; evitar infraestrutura especulativa. Cada etapa deve atualizar a documentação com estado real e comandos realmente executados.
+
+Testar somas e arredondamento, filtros de período, exclusão/estorno, ausência de dupla contagem, migrações e backup/restauração. Usar somente dados sintéticos. Verificar manualmente criação, edição, exclusão, reinício offline e permissões negadas. Testes de interface cosmética só quando houver risco concreto.
+
+## Publicação futura
+
+O usuário pediu publicação no GitHub após o app ficar utilizável. Preparar código, licença escolhida, README curto, artefato instalável e revisão do conteúdo público. Não incluir documentos privados nem arquivos de outros projetos. Preferir metadados de autoria sem e-mail pessoal exposto; não inventar identidade. O nome é Keevo e a licença escolhida pelo usuário é GPL-3.0-only. O usuário solicitou um repositório open source público: não presumir que open source autoriza divulgar informações pessoais. Não solicitar aprovação repetida para ações já autorizadas; resolver apenas decisões que realmente faltarem.
+
+Descrição sugerida: “Meu app de gastos da casa e do carro, offline e sem complicação.”

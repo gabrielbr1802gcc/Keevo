@@ -1,0 +1,139 @@
+package app.keevo.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.keevo.core.*
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val dayFormat = DateTimeFormatter.ofPattern("dd 'de' MMMM, yyyy", Locale.forLanguageTag("pt-BR"))
+private fun period(filters: Filters): String = if (filters.from.isEmpty() && filters.until.isEmpty()) "Todo o período" else "${filters.from.ifEmpty { "Início" }} → ${filters.until.ifEmpty { "Sem limite final" }}"
+@Composable private fun ScopeChips(space: Space?, onSpace: (Space?) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Space.HOME to "Casa", Space.CAR to "Carro", null to "Ambos").forEach { (value, name) -> FilterChip(selected = space == value, onClick = { onSpace(value) }, label = { Text(name) }) }
+    }
+}
+@Composable fun SummaryCard(ledger: Ledger, expenses: List<Expense>) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("TOTAL SELECIONADO", style = MaterialTheme.typography.labelMedium)
+            Text(if (ledger.preferences.hideAmounts) "R$ ••••" else Money.format(Money.sum(expenses)), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("${expenses.size} ${if (expenses.size == 1) "lançamento" else "lançamentos"} · ${ledger.filters.space?.label() ?: "Casa + Carro"}", style = MaterialTheme.typography.bodyMedium)
+            Text(period(ledger.filters), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+@Composable fun HistoryScreen(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onSpace: (Space?) -> Unit) {
+    val filtered = remember(ledger) { Reports.select(ledger, ledger.filters) }
+    val expenses = filtered.sortedWith(if (ledger.preferences.newestFirst) compareByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() } else compareBy { OffsetDateTime.parse(it.occurredAt).toInstant() })
+    val grouped = expenses.groupBy { OffsetDateTime.parse(it.occurredAt).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Heading("Seu dia, em contas.", "Tudo registrado. Tudo no seu controle.") }
+        item { ScopeChips(ledger.filters.space, onSpace) }
+        item { SummaryCard(ledger, filtered) }
+        item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Histórico", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold); TextButton(onClick = onFilter) { Icon(Icons.Rounded.FilterList, null, Modifier.size(18.dp)); Text(" Filtros") } } }
+        if (expenses.isEmpty()) item { EmptyState("Nenhum lançamento por aqui", "Adicione um gasto ou ajuste os filtros para começar.", onAdd) }
+        grouped.forEach { (date, rows) ->
+            item(key = "day-$date") { Text(date.format(dayFormat), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)) }
+            items(rows, key = { it.id }) { expense ->
+                val category = ledger.categories.find { it.id == expense.categoryId }
+                val payment = ledger.payments.find { it.id == expense.paymentId }
+                Card(onClick = { onEdit(expense.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                            Icon(if (expense.space == Space.HOME) Icons.Rounded.Home else Icons.Rounded.DirectionsCar, null, Modifier.padding(12.dp).size(22.dp), tint = if (expense.space == Space.HOME) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(category?.name ?: "Categoria", fontWeight = FontWeight.SemiBold)
+                            if (ledger.preferences.showMerchant) Text(ledger.merchants.find { it.id == expense.merchantId }?.name ?: "Sem estabelecimento", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (ledger.preferences.showPayment) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { PaymentDot(payment); Text(payment?.label ?: "", style = MaterialTheme.typography.labelSmall) }
+                            if (ledger.preferences.showTime) Text(OffsetDateTime.parse(expense.occurredAt).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(if (ledger.preferences.hideAmounts) "••••" else Money.format(expense.amountCents), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable fun ReportsScreen(ledger: Ledger, onFilter: () -> Unit, update: ((Ledger) -> Ledger) -> Unit) {
+    var grouping by rememberSaveable { mutableStateOf("category") }
+    var metric by rememberSaveable { mutableStateOf("amount") }
+    var presetDialog by remember { mutableStateOf(false) }
+    var presetName by remember { mutableStateOf("") }
+    val selected = remember(ledger) { Reports.select(ledger, ledger.filters) }
+    val rows = remember(ledger, grouping, metric) { Reports.group(ledger, selected, grouping, metric == "frequency") }
+    val max = rows.maxOfOrNull { it.second } ?: 1L
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 110.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Heading("Entenda seus gastos", "Escolha o que entra na conta.") }
+        item { ScopeChips(ledger.filters.space) { space -> update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } } }
+        item { SummaryCard(ledger, selected) }
+        item { OutlinedButton(onClick = onFilter, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Tune, null); Text(" Período e itens incluídos") } }
+        item { Choice("Agrupar por", grouping, listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento"), { grouping = it }) }
+        item { Choice("Comparar", metric, listOf("amount" to "Valor gasto", "frequency" to "Quantidade de compras"), { metric = it }) }
+        item { Text(if (grouping == "month") "Evolução no período" else "Distribuição dos lançamentos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        if (rows.isEmpty()) item { EmptyState("Ainda sem dados", "Seus relatórios aparecem depois dos primeiros lançamentos.") }
+        items(rows) { (name, value) ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(if (metric == "frequency") "$value ${if (value == 1L) "compra" else "compras"}" else if (ledger.preferences.hideAmounts) "••••" else Money.format(value), fontWeight = FontWeight.SemiBold)
+                }
+                LinearProgressIndicator(progress = { if (max == 0L) 0f else value.toFloat() / max.toFloat() }, modifier = Modifier.fillMaxWidth().height(12.dp), color = if (metric == "frequency") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+            }
+        }
+        item { Text("${period(ledger.filters)} · Horário local do dispositivo. Exclusões não entram no cálculo. Estornos e conversão de moedas ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { OutlinedButton(onClick = { presetName = ""; presetDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configuração do relatório") } }
+        if (ledger.presets.isNotEmpty()) item { Heading("Relatórios salvos") }
+        items(ledger.presets, key = { "preset-${it.id}" }) { preset ->
+            Card { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { grouping = preset.grouping; metric = preset.metric; update { it.copy(filters = preset.filters) } }, modifier = Modifier.weight(1f)) { Text(preset.name) }
+                IconButton(onClick = { update { it.copy(presets = it.presets.filterNot { p -> p.id == preset.id }) } }) { Icon(Icons.Rounded.DeleteOutline, "Excluir relatório salvo") }
+            } }
+        }
+        item { Text("Em preparação: exportação CSV e sincronização opcional.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Salvar relatório") }, text = { TextEntry(presetName, { presetName = it.take(120) }, "Nome") }, confirmButton = { TextButton(enabled = presetName.isNotBlank(), onClick = { update { it.copy(presets = it.presets + ReportPreset(name = presetName.trim(), filters = ledger.filters, grouping = grouping, metric = metric)) }; presetDialog = false }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { presetDialog = false }) { Text("Cancelar") } })
+}
+
+@Composable fun FilterEditor(ledger: Ledger, onClose: () -> Unit, onApply: (Filters) -> Unit) {
+    var filters by remember { mutableStateOf(ledger.filters) }
+    var error by remember { mutableStateOf("") }
+    FullPage("Filtros", onClose, actions = { TextButton(onClick = { filters = Filters(space = ledger.preferences.defaultSpace) }) { Text("Limpar") } }) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ScopeChips(filters.space) { filters = filters.copy(space = it, categoryIds = emptySet(), vehicleIds = emptySet()) }
+            Text("Datas inclusivas · formato AAAA-MM-DD. Deixe vazio para não limitar.", style = MaterialTheme.typography.bodySmall)
+            TextEntry(filters.from, { filters = filters.copy(from = it) }, "De")
+            TextEntry(filters.until, { filters = filters.copy(until = it) }, "Até")
+            Text("Sem opções marcadas = incluir todas.", color = MaterialTheme.colorScheme.primary)
+            MultiFilter("Categorias", ledger.categories.filter { filters.space == null || it.space == filters.space }.map { it.id to "${it.group} · ${it.name}${if (it.archived) " (arquivada)" else ""}" }, filters.categoryIds) { filters = filters.copy(categoryIds = it) }
+            MultiFilter("Pagamentos", ledger.payments.map { it.id to it.label }, filters.paymentIds) { filters = filters.copy(paymentIds = it) }
+            MultiFilter("Estabelecimentos", listOf("none" to "Sem estabelecimento") + ledger.merchants.map { it.id to it.name }, filters.merchantIds) { filters = filters.copy(merchantIds = it) }
+            if (filters.space != Space.HOME) MultiFilter("Veículos", listOf("none" to "Sem veículo (Casa)") + ledger.vehicles.map { it.id to it.name }, filters.vehicleIds) { filters = filters.copy(vehicleIds = it) }
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+            Button(onClick = { try { Reports.select(ledger, filters); onApply(filters) } catch (_: Exception) { error = "Confira as datas e a ordem do período (AAAA-MM-DD)." } }, modifier = Modifier.fillMaxWidth()) { Text("Aplicar filtros") }
+        }
+    }
+}
+@Composable private fun MultiFilter(title: String, options: List<Pair<String, String>>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) { Text("$title · ${if (selected.isEmpty()) "todos" else "${selected.size} selecionados"}", Modifier.weight(1f)); Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) }
+        if (expanded) options.forEach { (id, name) -> Row(Modifier.fillMaxWidth().clickable { onChange(if (id in selected) selected - id else selected + id) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(id in selected, { onChange(if (it) selected + id else selected - id) }); Text(name, Modifier.weight(1f)) } }
+    }
+}

@@ -1,0 +1,33 @@
+# Dados locais e segredos
+.env
+.env.*
+!.env.example
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+backups/
+exports/
+attachments/
+private/
+*.log
+
+# Build e ferramentas
+.gradle/
+.kotlin/
+**/build/
+.idea/
+*.iml
+.DS_Store
+**/signing.properties
+*.apk
+*.aab
+
+# Artefatos locais distribuídos nas Releases do GitHub
+/releases/
