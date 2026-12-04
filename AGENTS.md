@@ -69,3 +69,18 @@ Estas regras substituem decisões incompatíveis das versões anteriores:
 - Manter README em inglês e UI em português. A publicação 0.3.0 foi autorizada pelo usuário, condicionada à revisão de privacidade do código e do APK. Novas publicações continuam dependentes de autorização.
 
 Os JSONs reais em References/ são exclusivamente materiais privados de estudo semântico. Não importar esses arquivos no banco de desenvolvimento nem produzir fixtures/snapshots com seus valores. Validação temporária pode ocorrer em memória, fora do repositório, com saída agregada.
+
+## Refinamento de UX 0.3.1
+
+Estas decisões substituem a organização anterior dos formulários e headers:
+
+- O tipo escolhido no hub é fixo durante o lançamento. Não oferecer abas ou troca de tipo dentro do formulário.
+- Lançamentos e lembretes salvam pelo check acessível “Salvar” no header, usando uma única rotina de validação/persistência. Bloquear submissões repetidas, preservar rascunho em erros e confirmar descarte de alterações.
+- Abastecimento usa Switch booleano de tanque cheio, desligado inicialmente (parcial), restaurado na edição; não usar estado nulo/chips concorrentes. Cálculo decimal dos três campos permanece sem texto explicativo permanente.
+- Hodômetro tem placeholder e ícone, sem preencher automaticamente a leitura atual; a referência é a leitura anterior ao instante do lançamento, excluindo o registro editado e respeitando veículo/unidade/fuso.
+- Motorista e pagamento ficam em uma linha no formulário automotivo. Nome completo permanece no domínio/menu; nomes compactos iguais precisam de desambiguação. Cartão só apresenta últimos quatro dígitos. Uma única seção Mais opções.
+- Card do veículo mostra marca cadastrada (ou identificação existente) e dados conhecidos; usa símbolos locais genéricos quando não houver logotipo redistribuível. Clique abre diretamente a mesma página Veículos das Configurações, onde se escolhe o ativo e se gerenciam cadastros.
+- Configurações e subpáginas têm header próprio com título/voltar, sem card, contexto ou ações do histórico. A lupa do histórico abre busca temporária; ocultar valores permanece apenas nas preferências.
+- Pesquisa é local, tolerante a acentos/caixa e intersecta a seleção normal de contexto, veículo e filtros. Reutilizar timeline e indicadores; não criar histórico paralelo.
+- Importação mantém originais privados. Frações de centavo externas são normalizadas HALF_UP e sinalizadas na prévia, preservando o total original nos metadados. Derivação elegível usa o total monetário normalizado, nunca divisão por zero ou regra universal.
+- Usuário autorizou commit, push e release 0.3.1 após testes e revisão de privacidade do código/APK. Nenhuma referência, registro real, backup, banco ou segredo pode ser publicado.

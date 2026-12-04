@@ -112,6 +112,7 @@ object DrivvoJson {
                 val itemTotal = items.fold(0L) { a, item -> Math.addExact(a, item.amountCents) }
                 val suppliedTotal = record.decimal("valor_total")
                 val amount = if (fuelRecord) cents(suppliedTotal ?: error("Abastecimento sem valor total.")) else suppliedTotal?.let(::cents) ?: itemTotal
+                if (suppliedTotal != null && suppliedTotal.compareTo(BigDecimal.valueOf(amount, 2)) != 0) warnings += "Totais de origem com frações de centavo foram arredondados para centavos (HALF_UP). Volumes derivados usam esse total; o valor original é preservado."
                 require(amount > 0) { "Eventos sem custo não são suportados nesta etapa." }
                 Automotive.validateItems(items, amount)
                 require(fuelRecord || discount == BigDecimal.ZERO || suppliedTotal != null) { "Desconto do serviço sem total explícito exige revisão." }

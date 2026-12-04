@@ -1,6 +1,12 @@
 package app.keevo.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -42,7 +48,9 @@ import java.time.LocalDate
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::export) }
     var exportNotice by remember { mutableStateOf(false) }
     var managementPage by rememberSaveable { mutableStateOf<String?>(null) }
-    var actionMenu by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
     var hub by rememberSaveable { mutableStateOf(false) }
     var selectedKind by rememberSaveable { mutableStateOf(EntryKind.HOME) }
     var editedReminderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -53,15 +61,19 @@ import java.time.LocalDate
     var filterOpen by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf<String?>(if (openReminders) "reminders" else null) }
     val selectedTab = tab ?: ledger?.preferences?.startScreen ?: "history"
+    LaunchedEffect(searching, selectedTab) { if (searching && selectedTab == "history") searchFocus.requestFocus() }
+    BackHandler(enabled = searching && selectedTab == "history") { searching = false; query = "" }
     LaunchedEffect(openReminders, ledger != null) {
         if (openReminders && ledger != null) vm.update { it.copy(filters = Filters(space = null)) }
     }
     Scaffold(
+        contentWindowInsets = if (selectedTab == "settings") WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(
+        topBar = { if (selectedTab != "settings") TopAppBar(
             title = {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (ledger != null && ledger.filters.space == Space.CAR) VehicleHeader(ledger, vm::selectVehicle, { managementPage = "vehicles" }, Modifier.weight(1f))
+                if (searching && selectedTab == "history") TextField(query, { query = it.take(200) }, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus), placeholder = { Text("Pesquisar histórico") }, singleLine = true, trailingIcon = { IconButton(onClick = { query = ""; searching = false }) { Icon(Icons.Rounded.Close, "Limpar e fechar pesquisa") } })
+                else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ledger != null && ledger.filters.space == Space.CAR) VehicleHeader(ledger, { managementPage = "vehicles" }, Modifier.weight(1f))
                     else Text("Keevo", Modifier.weight(1f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
                 Box {
                     TextButton(onClick = { scopeMenu = true }, enabled = ledger != null) {
@@ -74,17 +86,9 @@ import java.time.LocalDate
                 }
                 }
             },
+            navigationIcon = { if (searching && selectedTab == "history") IconButton(onClick = { searching = false; query = "" }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Fechar pesquisa") } },
             actions = {
-                if (ledger != null) {
-                    Box {
-                        IconButton(onClick = { actionMenu = true }) { Icon(Icons.Rounded.MoreVert, "Ações e filtros") }
-                        DropdownMenu(actionMenu, { actionMenu = false }) {
-                            DropdownMenuItem(text = { Text(if (ledger.preferences.hideAmounts) "Mostrar valores" else "Ocultar valores") }, onClick = { actionMenu = false; vm.update { it.copy(preferences = it.preferences.copy(hideAmounts = !it.preferences.hideAmounts)) } })
-                            if (selectedTab in listOf("history", "reports")) DropdownMenuItem(text = { Text("Filtrar lançamentos") }, onClick = { actionMenu = false; filterOpen = true })
-                            if (ledger.filters.space == Space.CAR) DropdownMenuItem(text = { Text("Configurações → Veículos") }, onClick = { actionMenu = false; managementPage = "vehicles" })
-                        }
-                    }
-                }
+                if (ledger != null && selectedTab == "history" && !searching) IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Pesquisar histórico") }
             }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         ) },
         bottomBar = { if (ledger != null) KeevoBottomBar(selectedTab, { tab = it }, { hub = true }) }
@@ -101,17 +105,17 @@ import java.time.LocalDate
                 "reports" -> ReportsScreen(ledger, { filterOpen = true }, { vm.update(transform = it) })
                 "reminders" -> ReminderScreen(ledger, { editedReminderId = null; reminderEditor = true }, { vm.update(transform = it) }, { reminder -> editedReminderId = reminder.id; reminderEditor = true })
                 "settings" -> SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
-                else -> HistoryScreen(ledger, { id -> editedId = id; editor = true }, { hub = true }, { filterOpen = true }, { space -> vm.update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } }, onManageVehicles = { managementPage = "vehicles" })
+                else -> HistoryScreen(ledger, { id -> editedId = id; editor = true }, { hub = true }, { filterOpen = true }, { space -> vm.update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } }, onManageVehicles = { managementPage = "vehicles" }, query = query)
             }
         }
     }
     if (ledger != null && hub) EntryHub(ledger.filters.space, { hub = false }, { kind -> selectedKind = kind; editedId = null; hub = false; editor = true }, { hub = false; editedReminderId = null; reminderEditor = true })
-    if (ledger != null && reminderEditor) ReminderEditor(ledger, { reminderEditor = false }, { reminder -> vm.update("Lembrete salvo.") { it.copy(reminders = it.reminders.filterNot { r -> r.id == reminder.id } + reminder) }; reminderEditor = false; tab = "reminders" }, existing = editedReminderId?.let { id -> ledger.reminders.find { it.id == id } }, onManageVehicles = { managementPage = "vehicles" })
+    if (ledger != null && reminderEditor) ReminderEditor(ledger, { reminderEditor = false }, { reminder -> vm.saveReminder(reminder) { reminderEditor = false; tab = "reminders" } }, existing = editedReminderId?.let { id -> ledger.reminders.find { it.id == id } }, onManageVehicles = { managementPage = "vehicles" }, saving = busy, saveMessage = message)
     if (ledger != null && csv != null) DrivvoImportScreen(ledger, csv!!, busy, vm::cancelCsv, vm::importCsv) { managementPage = "vehicles" }
-    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onManage = { managementPage = it }, initialKind = selectedKind)
+    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onManage = { managementPage = it }, initialKind = selectedKind, saving = busy, saveMessage = message)
     if (ledger != null && drivvoJson != null) DrivvoJsonImportScreen(ledger, drivvoJson!!, busy, vm::cancelDrivvoJson, vm::importDrivvoJson) { managementPage = "vehicles" }
-    if (ledger != null && managementPage != null) FullPage("Configurações", { managementPage = null }) { padding ->
-        Box(Modifier.padding(padding)) { SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json")) }, { csvPicker.launch(arrayOf("text/*", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, initialPage = managementPage!!) }
+    if (ledger != null && managementPage != null) Dialog(onDismissRequest = { managementPage = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json")) }, { csvPicker.launch(arrayOf("text/*", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, initialPage = managementPage!!, onExit = { managementPage = null })
     }
     if (ledger != null && filterOpen) FilterEditor(ledger, { filterOpen = false }) { filters -> vm.update { it.copy(filters = filters) }; filterOpen = false }
     if (exportNotice) AlertDialog(onDismissRequest = { exportNotice = false }, title = { Text("Seu backup é pessoal") }, text = { Text("O JSON inclui seus gastos, pagamentos e locais registrados. Ele não é criptografado. Salve em um local de sua confiança.") }, confirmButton = { TextButton(onClick = { exportNotice = false; exporter.launch("Keevo-${LocalDate.now()}.json") }) { Text("Escolher onde salvar") } }, dismissButton = { TextButton(onClick = { exportNotice = false }) { Text("Cancelar") } })

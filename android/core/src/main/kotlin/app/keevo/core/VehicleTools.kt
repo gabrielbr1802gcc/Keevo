@@ -18,6 +18,15 @@ fun kindOf(ledger: Ledger, expense: Expense): EntryKind = expense.entryKind ?: w
     val dueOdometer: String? = null, val distanceUnit: DistanceUnit = DistanceUnit.KM, val repeatDays: Int? = null, val completed: Boolean = false, val createdAt: String = now()
 )
 object Reminders {
+    fun odometerBefore(ledger: Ledger, vehicleId: String, time: LocalDateTime, excludingId: String? = null, zone: ZoneId = ZoneId.systemDefault()): BigDecimal? {
+        val vehicle = ledger.vehicles.find { it.id == vehicleId } ?: return null
+        val cutoff = time.atZone(zone).toInstant()
+        val rows = ledger.expenses.filter { it.vehicleId == vehicleId && it.id != excludingId && it.odometer != null && it.distanceUnit == vehicle.distanceUnit }
+        return rows.filter { OffsetDateTime.parse(it.occurredAt).toInstant() < cutoff }
+            .maxByOrNull { OffsetDateTime.parse(it.occurredAt).toInstant() }?.odometer?.toBigDecimal()
+            ?: vehicle.initialOdometer?.takeIf { vehicle.acquisitionDate?.let { date -> LocalDate.parse(date) <= time.toLocalDate() } ?: rows.none { OffsetDateTime.parse(it.occurredAt).toInstant() >= cutoff } }?.toBigDecimal()
+    }
+
     fun latestOdometer(ledger: Ledger, vehicleId: String, instant: Instant = Instant.now()): BigDecimal? = ledger.expenses
         .filter { it.vehicleId == vehicleId && it.odometer != null && it.distanceUnit == (ledger.vehicles.find { v -> v.id == vehicleId }?.distanceUnit ?: DistanceUnit.KM) && OffsetDateTime.parse(it.occurredAt).toInstant() <= instant }
         .maxByOrNull { OffsetDateTime.parse(it.occurredAt).toInstant() }?.odometer?.toBigDecimal() ?: ledger.vehicles.find { it.id == vehicleId }?.initialOdometer?.toBigDecimal()

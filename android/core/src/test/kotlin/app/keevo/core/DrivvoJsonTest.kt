@@ -18,6 +18,16 @@ class DrivvoJsonTest {
         val e = result.ledger.expenses.first(); assertEquals("20.000", e.fuelLiters); assertEquals("gasoline", e.fuelId); assertTrue(e.occurredAt.startsWith("2026-10-01T10:30")); assertTrue(e.externalSource!!.volumeDerived)
         assertFalse(result.ledger.expenses.last().timeKnown); assertEquals(2, result.ledger.expenses.last().serviceItems.size)
     }
+    @Test fun `subcent external totals retain provenance and derive from monetary cents`() {
+        val input = alter(alter(fuel, "valor_total", JsonPrimitive("1.23456")), "preco", JsonPrimitive("0.8"))
+        val result = DrivvoJson.preview(ledger(), DrivvoJson.read(input), options())
+        assertTrue(result.issues.isEmpty())
+        val row = result.ledger.expenses.single()
+        assertEquals(123L, row.amountCents)
+        assertEquals("1.538", row.fuelLiters)
+        assertEquals("1.23456", row.externalSource!!.suppliedTotal)
+        assertTrue(result.warnings.any { it.contains("frações de centavo") })
+    }
     @Test fun `absent volume needs consent and safe values`() {
         val doc = DrivvoJson.read(fuel)
         assertEquals(0, DrivvoJson.preview(ledger(), doc, options().copy(deriveMissingVolume = false)).added)

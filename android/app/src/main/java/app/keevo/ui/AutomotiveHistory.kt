@@ -19,9 +19,9 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@Composable fun AutomotiveHistory(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onManage: () -> Unit) {
+@Composable fun AutomotiveHistory(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onManage: () -> Unit, query: String = "") {
     val effective = Automotive.effectiveFilters(ledger)
-    val selected = remember(ledger) { Reports.select(ledger, effective).sortedByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() }.let { if (ledger.preferences.newestFirst) it else it.reversed() } }
+    val selected = remember(ledger, query) { HistorySearch.select(ledger, query).sortedByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() }.let { if (ledger.preferences.newestFirst) it else it.reversed() } }
     val selectedIds = selected.map { it.id }.toSet()
     val grouped = selected.groupBy { YearMonth.from(OffsetDateTime.parse(it.occurredAt).atZoneSameInstant(ZoneId.systemDefault())) }
     val ids = effective.vehicleIds

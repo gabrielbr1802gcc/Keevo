@@ -1,0 +1,47 @@
+package app.keevo.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.keevo.core.*
+
+fun compactDriverName(drivers: List<Driver>, id: String): String {
+    val driver = drivers.find { it.id == id } ?: return "Motorista"
+    val first = driver.name.trim().substringBefore(' ')
+    return if (drivers.count { it.name.trim().substringBefore(' ').equals(first, true) } > 1) driver.name else first
+}
+fun compactPayment(payment: PaymentMethod?): String = when (payment?.type) {
+    PaymentType.CARD -> payment.lastFour.takeIf { it.isNotBlank() }?.let { "•• $it" } ?: payment.name
+    PaymentType.PIX -> "Pix"
+    PaymentType.CASH -> "Dinheiro"
+    else -> payment?.name ?: "Pagamento"
+}
+fun paymentIcon(payment: PaymentMethod?): ImageVector = when (payment?.type) {
+    PaymentType.CARD -> Icons.Rounded.CreditCard
+    PaymentType.PIX -> Icons.Rounded.Diamond
+    PaymentType.CASH -> Icons.Rounded.Payments
+    else -> Icons.Rounded.AccountBalanceWallet
+}
+@Composable fun CompactPicker(label: String, display: String, icon: ImageVector, options: List<Pair<String, String>>, onSelect: (String) -> Unit, modifier: Modifier = Modifier, onManage: (() -> Unit)? = null) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        TextButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "$label: $display" }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Icon(icon, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(display, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(16.dp))
+        }
+        DropdownMenu(open, { open = false }) {
+            options.forEach { (id, title) -> DropdownMenuItem(text = { Text(title) }, onClick = { open = false; onSelect(id) }) }
+            if (onManage != null) DropdownMenuItem(text = { Text("Gerenciar motoristas") }, onClick = { open = false; onManage() })
+        }
+    }
+}

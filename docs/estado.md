@@ -1,8 +1,8 @@
-# Estado da versão 0.3.0
+# Estado da versão 0.3.1
 
 ## Entrega
 
-A base existente foi preservada. Versão 0.3.0, versionCode 3. Publicação autorizada pelo usuário após revisão de privacidade do código e do APK.
+A base existente foi preservada. Versão 0.3.1, versionCode 4. Publicação autorizada pelo usuário após revisão de privacidade do código e do APK. Esta etapa refina a base existente, sem mudar schemas.
 
 - Contexto Carro com veículo ativo persistente, card superior compacto, seletor e isolamento de histórico, relatórios, formulários e lembretes. Seleção explícita de múltiplos veículos continua disponível nos filtros.
 - Configurações agrupadas em subpáginas. Cadastro e edição de veículos e motoristas exclusivamente nessa área; formulários e importadores apenas selecionam cadastros existentes ou encaminham ao gerenciamento, mantendo o fluxo aberto.
@@ -20,22 +20,23 @@ Backup lógico schema 3, com leitura dos schemas 1 e 2. Room permanece no schema
 
 O importador externo está no core, independente dos componentes Compose. Alterações posteriores na origem geram conflito, sem sobrescrever edições locais. Metadados de origem distinguem volume fornecido de volume derivado. Datas históricas são preservadas; horário ausente não é apresentado como conhecido. Falha de agendamento de avisos não impede a conclusão de um lançamento já salvo.
 
-Arquivos principais: `AutomotiveModel.kt`, `Model.kt`, `VehicleTools.kt`, `Backup.kt`, `DrivvoJson.kt`, `DrivvoCsv.kt`, `KeevoViewModel.kt`, `AutomotiveEditors.kt`, `SettingsScreen.kt`, `VehicleHeader.kt`, `AutomotiveHistory.kt`, `ExpenseEditor.kt`, `DrivvoJsonImportScreen.kt` e `EntryHub.kt`.
+Refinamento de UX: tipos fixos após o hub; check Salvar no header, sem botão inferior; proteção contra descarte e envio repetido; Switch booleano de tanque cheio com parcial como estado inicial; posto pesquisável e motorista/pagamento na mesma linha; uma única seção Mais opções. O card do veículo mostra marca e dados conhecidos com símbolo genérico local, abrindo diretamente a página centralizada Veículos. Configurações tem header próprio, sem controles de histórico. A lupa abre busca temporária tolerante a acentos, intersectando filtros/contexto/veículo e reutilizando a timeline.
+
+Arquivos principais: `HistorySearch.kt`, `CompactPickers.kt`, `AutomotiveModel.kt`, `Model.kt`, `VehicleTools.kt`, `Backup.kt`, `DrivvoJson.kt`, `DrivvoCsv.kt`, `KeevoViewModel.kt`, `AutomotiveEditors.kt`, `SettingsScreen.kt`, `VehicleHeader.kt`, `AutomotiveHistory.kt`, `ExpenseEditor.kt`, `DrivvoJsonImportScreen.kt` e `EntryHub.kt`.
 
 ## Verificação
 
-Suíte com 80 testes aprovados: 58 de core e 22 Android/Robolectric, sem falhas. Lint aprovado com zero erros e 13 avisos; assembleRelease concluído. Assinatura do APK validada e comparada com a distribuição 0.2.0: mesmo certificado. Inclui migrações, backup, arquivamento, seleção persistente, isolamento de veículos, cálculos, múltiplos procedimentos, importações, deduplicação, integridade financeira, reabertura SQLite, navegação e formulários Compose. Fixtures versionadas são sintéticas. Revisão de interface por renderização Robolectric inclui tela estreita, fonte ampliada e temas claro/escuro.
+89 testes aprovados: 62 de core e 27 Android/Robolectric, sem falhas. A suíte inclui refinamentos de interface, busca, referência histórica de hodômetro, Switch completo/parcial, seleção de posto e proteção de salvamento/descarte. Lint aprovado com zero erros e 13 avisos; assembleRelease concluído. Assinatura do APK validada e comparada com a distribuição 0.3.0: mesmo certificado. Inclui migrações, backup, arquivamento, seleção persistente, isolamento de veículos, cálculos, múltiplos procedimentos, importações, deduplicação, integridade financeira, reabertura SQLite, navegação e formulários Compose. Fixtures versionadas são sintéticas. Revisão de interface por renderização Robolectric inclui tela estreita, fonte ampliada e temas claro/escuro.
 
 Comando de validação, usando JDK 17 e dependências locais:
 
 ```sh
 JAVA_HOME=/home/codexbox/.local/share/appf-android/jdk17 \
-GRADLE_USER_HOME=/tmp/keevo-gradle \
 ./android/gradlew -p android :core:test :app:testDebugUnitTest \
   :app:lintDebug :app:assembleRelease --offline --no-daemon --continue
 ```
 
-Os arquivos pessoais fornecidos em References foram examinados exclusivamente para semântica e validados em memória com o importador real, inclusive reimportação, sem gravar seu conteúdo no banco do aplicativo, fixtures ou documentação. Não constituem validação de instalação ou uso em aparelho físico.
+Os arquivos pessoais fornecidos em References foram examinados exclusivamente para semântica e validados em memória com o importador real, inclusive importação conjunta, separada, reimportação, soma de procedimentos e round-trip de backup, sem gravar seu conteúdo no banco do aplicativo, fixtures ou documentação. Os originais são diretamente compatíveis: não foi necessário gerar arquivo consolidado/convertido. A prévia informa arredondamento de frações de centavo externas; volume derivado usa o total normalizado e preserva o original nos metadados. Consulte [o procedimento de importação](importacao-drivvo.md). Não constituem validação de instalação ou uso em aparelho físico.
 
 ## Privacidade e limites
 

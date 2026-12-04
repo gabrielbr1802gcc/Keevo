@@ -1,10 +1,10 @@
 # Produto e experiência — evolução automotiva local
 
-Keevo mantém sua arquitetura e identidade: app pessoal GPL-3.0-only, offline, interface pt-BR, README em inglês, paleta escura/clara existente, cartões arredondados, navegação flutuante e + com hub por contexto. Esta evolução integra a versão 0.3.0, com publicação autorizada após revisão de privacidade.
+Keevo mantém sua arquitetura e identidade: app pessoal GPL-3.0-only, offline, interface pt-BR, README em inglês, paleta escura/clara existente, cartões arredondados, navegação flutuante e + com hub por contexto. Esta evolução integra a versão 0.3.1, com publicação autorizada após revisão de privacidade.
 
 ## Contexto e gestão
 
-Carro tem veículo ativo persistente, identificado no cabeçalho por ícone, apelido, modelo/ano informados e leitura conhecida. Selecionar outro veículo troca o contexto automotivo inteiro. Histórico, indicadores, relatórios, lembretes e formulários usam esse veículo por padrão. Outros veículos entram apenas por filtro explícito. Despesas continua independente, incluindo Casa, Alimentação e Outras.
+Carro tem veículo ativo persistente, identificado no cabeçalho por símbolo local, fabricante informada (ou nome existente), tipo/ano e leitura conhecida. Tocar no card abre diretamente a página Veículos; selecionar outro veículo ali troca o contexto automotivo inteiro. Histórico, indicadores, relatórios, lembretes e formulários usam esse veículo por padrão. Outros veículos entram apenas por filtro explícito. Despesas continua independente, incluindo Casa, Alimentação e Outras.
 
 Veículos e motoristas só são criados, editados e arquivados em Configurações. Seletores e importadores apenas escolhem existentes ou encaminham à gestão. A gestão abre por cima do lançamento/importação, preservando o rascunho montado. Sem veículos, há atalho para Configurações → Veículos.
 
@@ -16,7 +16,7 @@ Configurações tem grupos e subpáginas de preferências, veículos, motoristas
 
 Timeline compacta por mês/ano, com ligação vertical, ícones funcionais, total mensal e somente indicadores válidos. Abastecimento prioriza combustível, valor, leitura, quantidade, preço e data. Serviço mostra primeiro procedimento + quantidade dos demais e valor único. Abrir permite editar/consultar todos os procedimentos. Lembretes aparecem em lista curta no topo.
 
-Abastecimento: veículo, data/hora, hodômetro com leitura conhecida, combustível priorizado pelas preferências do veículo, preço/L + litros + total, tanque completo/parcial, posto e motorista opcional. Pagamento, desconto já incluído no total, observações, motivo e abastecimento omitido ficam em Mais detalhes. Os dois últimos campos válidos editados calculam o terceiro com BigDecimal; entrada inválida não apaga valores manuais. Layout alternativo para fonte ampliada/tela estreita. GPS é opcional, pontual e solicitado pelo usuário.
+Abastecimento: veículo, data/hora, hodômetro com leitura anterior pertinente à data do lançamento, combustível priorizado pelas preferências do veículo, preço/L + litros + total, tanque completo/parcial, posto e motorista opcional. Motorista e pagamento ficam lado a lado no fluxo principal. Desconto já incluído no total, observações, motivo e abastecimento omitido ficam na única seção Mais opções. O Switch de tanque cheio inicia desligado e restaura o estado na edição. Os dois últimos campos válidos editados calculam o terceiro com BigDecimal; entrada inválida não apaga valores manuais. Layout alternativo para fonte ampliada/tela estreita. GPS é opcional, pontual e solicitado pelo usuário.
 
 Serviços mantêm um evento financeiro único com procedimentos e valores individuais. A soma dos procedimentos é o total; não somar o evento novamente na distribuição por procedimento. Serviços simples antigos continuam válidos. Desconto é informação já incorporada no total/valores informados, sem subtração automática adicional.
 
@@ -41,3 +41,9 @@ Volume ausente só pode ser derivado, com consentimento, para registro simples l
 References/refs contém referências privadas e não entra no Git ou APK. Nenhum material real vira fixture, screenshot pública ou log de registros. Sem API/login/scraping Drivvo, rede, analytics, backend ou geocodificação externa. Importar/exportar próprios dados permanece gratuito.
 
 Imagens de veículos/anexos, recarga elétrica/quantidades não líquidas e horímetro ficam preparados no cadastro quando pertinente, mas sem fluxo incompleto. Lembrete mensal de pneus permanece editável/desativável, sem perguntas de calibragem nos abastecimentos. Avisos opcionais e antecedência por data/distância usam somente leituras registradas.
+
+## Refinamento 0.3.1
+
+Tipo fixo após o hub; retorno com confirmação quando há alterações relevantes. Check Salvar no header dos lançamentos e lembretes, sem botão inferior redundante. Erros preservam campos; envio repetido é bloqueado enquanto a gravação está pendente.
+
+Configurações possui header contextual independente, incluindo títulos e retorno nas subpáginas. Ocultar valores fica nas preferências. Pesquisa temporária pela lupa do histórico procura tipo, combustível, categoria, estabelecimento, procedimentos, observações, motorista, pagamento e identificação de veículo; comparação ignora acentos e caixa e mantém filtros/contexto/veículo. Limpar restaura a timeline normal.

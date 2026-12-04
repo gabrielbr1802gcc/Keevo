@@ -41,9 +41,9 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
         }
     }
 }
-@Composable fun HistoryScreen(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onSpace: (Space?) -> Unit, onManageVehicles: () -> Unit = {}) {
-    if (ledger.filters.space == Space.CAR) { AutomotiveHistory(ledger, onEdit, onAdd, onFilter, onManageVehicles); return }
-    val filtered = remember(ledger) { Reports.select(ledger, ledger.filters) }
+@Composable fun HistoryScreen(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onSpace: (Space?) -> Unit, onManageVehicles: () -> Unit = {}, query: String = "") {
+    if (ledger.filters.space == Space.CAR) { AutomotiveHistory(ledger, onEdit, onAdd, onFilter, onManageVehicles, query); return }
+    val filtered = remember(ledger, query) { HistorySearch.select(ledger, query) }
     val expenses = filtered.sortedWith(if (ledger.preferences.newestFirst) compareByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() } else compareBy { OffsetDateTime.parse(it.occurredAt).toInstant() })
     val grouped = expenses.groupBy { OffsetDateTime.parse(it.occurredAt).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

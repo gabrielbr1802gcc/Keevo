@@ -6,6 +6,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -15,11 +19,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.keevo.core.*
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -49,33 +55,59 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@Composable fun ReminderEditor(ledger: Ledger, onClose: () -> Unit, onSave: (Reminder) -> Unit, existing: Reminder? = null, onManageVehicles: () -> Unit = {}) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable fun ReminderEditor(ledger: Ledger, onClose: () -> Unit, onSave: (Reminder) -> Unit, existing: Reminder? = null, onManageVehicles: () -> Unit = {}, saving: Boolean = false, saveMessage: String? = null) {
     val context = LocalContext.current
-    var title by remember { mutableStateOf(existing?.title ?: "") }
-    var space by remember { mutableStateOf(existing?.space ?: ledger.filters.space ?: Space.CAR) }
-    var vehicle by remember { mutableStateOf(existing?.vehicleId ?: ledger.preferences.selectedVehicleId ?: ledger.vehicles.firstOrNull { !it.archived }?.id ?: "") }
-    var date by remember { mutableStateOf(existing?.dueDate ?: if (existing == null) LocalDate.now().plusDays(30).toString() else "") }
-    var km by remember { mutableStateOf(existing?.dueOdometer ?: "") }
-    var repeat by remember { mutableStateOf(existing?.repeatDays?.toString() ?: "") }
+    var title by rememberSaveable { mutableStateOf(existing?.title ?: "") }
+    var space by rememberSaveable { mutableStateOf(existing?.space ?: ledger.filters.space ?: Space.CAR) }
+    var vehicle by rememberSaveable { mutableStateOf(existing?.vehicleId ?: ledger.preferences.selectedVehicleId ?: ledger.vehicles.firstOrNull { !it.archived }?.id ?: "") }
+    var date by rememberSaveable { mutableStateOf(existing?.dueDate ?: if (existing == null) LocalDate.now().plusDays(30).toString() else "") }
+    var km by rememberSaveable { mutableStateOf(existing?.dueOdometer ?: "") }
+    var repeat by rememberSaveable { mutableStateOf(existing?.repeatDays?.toString() ?: "") }
     var error by remember { mutableStateOf("") }
-    FullPage(if (existing == null) "Novo lembrete" else "Editar lembrete", onClose) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            TextEntry(title, { title = it.take(120) }, "O que lembrar?")
-            Choice("Onde", space, Space.entries.map { it to it.label() }, { space = it })
-            if (space == Space.CAR) Choice("Veículo", vehicle, ledger.vehicles.filter { !it.archived }.map { it.id to it.name }, { vehicle = it })
-            if (space == Space.CAR) TextButton(onClick = onManageVehicles) { Text("Configurações → Veículos") }
-            TextEntry(date, { date = it }, "Data (AAAA-MM-DD, opcional)")
-            TextButton(onClick = { val initial = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now()); DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d).toString() }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show() }) { Text("Escolher data") }
-            if (space == Space.CAR) OutlinedTextField(km, { km = it.take(16) }, label = { Text("Ao chegar a (km, opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            OutlinedTextField(repeat, { repeat = it.filter(Char::isDigit).take(4) }, label = { Text("Repetir a cada (dias, opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Text("Com data e km, o lembrete vence quando a primeira condição chegar. A repetição por dias é reagendada quando você pedir para lembrar novamente.", style = MaterialTheme.typography.bodySmall)
-            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-            Button(onClick = {
-                try {
-                    val reminder = Reminder(distanceUnit = existing?.distanceUnit ?: ledger.vehicles.find { it.id == vehicle }?.distanceUnit ?: DistanceUnit.KM, id = existing?.id ?: newId(), createdAt = existing?.createdAt ?: now(), title = title.trim(), space = space, vehicleId = vehicle.takeIf { space == Space.CAR }, dueDate = date.takeIf { it.isNotBlank() }, dueOdometer = km.replace(',', '.').takeIf { space == Space.CAR && it.isNotBlank() }, repeatDays = repeat.takeIf { it.isNotBlank() }?.toInt())
-                    Backups.validate(ledger.copy(reminders = ledger.reminders.filterNot { it.id == reminder.id } + reminder)); onSave(reminder)
-                } catch (e: Exception) { error = e.message ?: "Confira os dados do lembrete." }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Salvar lembrete") }
+    val scope = rememberCoroutineScope()
+    val fields = remember { listOf("title", "date", "km", "repeat").associateWith { FocusRequester() to BringIntoViewRequester() } }
+    var submitted by remember { mutableStateOf(false) }
+    LaunchedEffect(saving) { if (!saving) { if (submitted) error = saveMessage ?: "Não foi possível salvar. Tente novamente."; submitted = false } }
+    var discard by remember { mutableStateOf(false) }
+    val draft = listOf(title, space.name, vehicle, date, km, repeat)
+    val initialDraft = rememberSaveable { ArrayList(draft) }
+    fun close() { if (!submitted && !saving) { if (draft != initialDraft) discard = true else onClose() } }
+    fun save() {
+        if (submitted || saving) return
+        try {
+            val reminder = Reminder(distanceUnit = existing?.distanceUnit ?: ledger.vehicles.find { it.id == vehicle }?.distanceUnit ?: DistanceUnit.KM, id = existing?.id ?: newId(), createdAt = existing?.createdAt ?: now(), title = title.trim(), space = space, vehicleId = vehicle.takeIf { space == Space.CAR }, dueDate = date.takeIf { it.isNotBlank() }, dueOdometer = km.replace(',', '.').takeIf { space == Space.CAR && it.isNotBlank() }, repeatDays = repeat.takeIf { it.isNotBlank() }?.toInt())
+            Backups.validate(ledger.copy(reminders = ledger.reminders.filterNot { it.id == reminder.id } + reminder)); submitted = true; onSave(reminder)
+        } catch (e: Exception) {
+            submitted = false; error = e.message ?: "Confira os dados do lembrete."
+            val target = when {
+                title.isBlank() -> "title"
+                date.isNotBlank() && runCatching { LocalDate.parse(date) }.isFailure -> "date"
+                space == Space.CAR && km.isNotBlank() && km.replace(',', '.').toBigDecimalOrNull()?.let { it.signum() >= 0 } != true -> "km"
+                repeat.isNotBlank() && repeat.toIntOrNull()?.let { it > 0 } != true -> "repeat"
+                else -> "title"
+            }
+            scope.launch { fields.getValue(target).first.requestFocus(); fields.getValue(target).second.bringIntoView() }
+        }
+
+    }
+    FullPage(if (existing == null) "Novo lembrete" else "Editar lembrete", ::close, actions = { IconButton(enabled = !submitted && !saving, onClick = ::save) { Icon(Icons.Rounded.Check, "Salvar") } }) { padding ->
+        Column(Modifier.padding(padding)) {
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp))
+            Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                TextEntry(title, { title = it.take(120) }, "O que lembrar?", Modifier.focusRequester(fields.getValue("title").first).bringIntoViewRequester(fields.getValue("title").second))
+                Choice("Onde", space, Space.entries.map { it to it.label() }, { space = it })
+                if (space == Space.CAR) Choice("Veículo", vehicle, ledger.vehicles.filter { !it.archived }.map { it.id to it.name }, { vehicle = it })
+                if (space == Space.CAR) TextButton(onClick = onManageVehicles) { Text("Configurações → Veículos") }
+                TextEntry(date, { date = it }, "Data (AAAA-MM-DD, opcional)", Modifier.focusRequester(fields.getValue("date").first).bringIntoViewRequester(fields.getValue("date").second))
+                TextButton(onClick = { val initial = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now()); DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d).toString() }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show() }) { Text("Escolher data") }
+                if (space == Space.CAR) OutlinedTextField(km, { km = it.take(16) }, label = { Text("Ao chegar a (${ledger.vehicles.find { it.id == vehicle }?.distanceUnit?.symbol ?: "km"}, opcional)") }, modifier = Modifier.fillMaxWidth().focusRequester(fields.getValue("km").first).bringIntoViewRequester(fields.getValue("km").second), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(repeat, { repeat = it.filter(Char::isDigit).take(4) }, label = { Text("Repetir a cada (dias, opcional)") }, modifier = Modifier.fillMaxWidth().focusRequester(fields.getValue("repeat").first).bringIntoViewRequester(fields.getValue("repeat").second), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Text("Com data e km, o lembrete vence quando a primeira condição chegar. A repetição por dias é reagendada quando você pedir para lembrar novamente.", style = MaterialTheme.typography.bodySmall)
+
+            }
         }
     }
+    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Descartar alterações?") }, confirmButton = { TextButton(onClick = onClose) { Text("Descartar") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Continuar editando") } })
+
 }

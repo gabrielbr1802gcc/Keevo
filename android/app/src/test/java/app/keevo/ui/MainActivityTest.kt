@@ -29,8 +29,8 @@ class MainActivityTest {
         compose.onNodeWithText("Casa", useUnmergedTree = true).performClick()
         compose.onNodeWithText("Valor (R$)").performTextInput("18,50")
         compose.onNodeWithText("Estabelecimento (opcional)").performScrollTo().performTextInput("Loja de teste")
-        compose.onNodeWithText("Salvar lançamento").performScrollTo().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Salvar lançamento").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Salvar").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Salvar").fetchSemanticsNodes().isEmpty() }
         compose.onAllNodesWithText("Loja de teste").onFirst().assertIsDisplayed()
         compose.runOnIdle {
             val view = compose.activity.window.decorView
@@ -40,7 +40,24 @@ class MainActivityTest {
             file.parentFile?.mkdirs()
             file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
+        compose.onNodeWithContentDescription("Pesquisar histórico").performClick()
+        compose.onNodeWithText("Pesquisar histórico").performTextInput("inexistente")
+        compose.onNodeWithText("Loja de teste").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Limpar e fechar pesquisa").performClick()
+        compose.onNodeWithText("Loja de teste").assertIsDisplayed()
         compose.onNodeWithText("Ajustes").performClick()
-        compose.onNodeWithText("Do seu jeito").assertIsDisplayed()
+        compose.onNodeWithText("Configurações").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Alterar entre Carro e Despesas").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pesquisar histórico").assertDoesNotExist()
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/keevo-screenshots/settings.png"); file.parentFile?.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        compose.onNodeWithText("Preferências gerais").performClick()
+        compose.onNodeWithContentDescription("Voltar").performClick()
+        compose.onNodeWithText("Configurações").assertIsDisplayed()
     }
 }

@@ -68,6 +68,12 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
         notify("Lançamento salvo.")
         onSaved()
     }
+    fun saveReminder(reminder: Reminder, onSaved: () -> Unit = {}) = operation {
+        _ledger.value = store.update { it.copy(reminders = it.reminders.filterNot { r -> r.id == reminder.id } + reminder) }
+        schedule(_ledger.value!!)
+        notify("Lembrete salvo.")
+        onSaved()
+    }
     fun deleteExpense(id: String, onDeleted: () -> Unit = {}) = operation {
         _ledger.value = store.update { it.copy(expenses = it.expenses.filterNot { e -> e.id == id }) }
         notify("Lançamento excluído.")

@@ -32,9 +32,12 @@ class ActiveVehicleActivityTest {
             val two = one.copy(id = "expense-b", vehicleId = "b", amountCents = 2000)
             app.keevo.core.Automotive.selectVehicle(original.copy(vehicles = listOf(a, b), expenses = listOf(one, two), filters = app.keevo.core.Filters(space = app.keevo.core.Space.CAR)), "a")
         } }
-        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Selecionar veículo").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Selecionar veículo").performClick()
-        compose.onNodeWithText("Segundo carro").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Abrir veículos").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Abrir veículos").performClick()
+        compose.onNodeWithText("Veículos").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Ativar veículo Segundo carro").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Segundo carro · ativo").fetchSemanticsNodes().isNotEmpty() && vm.ledger.value?.preferences?.selectedVehicleId == "b" }
+        compose.onNodeWithContentDescription("Voltar").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Segundo carro").fetchSemanticsNodes().isNotEmpty() && vm.ledger.value?.preferences?.selectedVehicleId == "b" }
         compose.activityRule.scenario.recreate()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Segundo carro").fetchSemanticsNodes().isNotEmpty() }

@@ -50,4 +50,12 @@ Revisão de navegação (Carro/Despesas e + central), formulários por tipo, cá
 
 A: modelos/catálogos/migração lógica 3, mantendo Room 1. B: gestão centralizada, subpáginas e veículo ativo persistente. C: timeline mensal, serviços com itens, formulário e animação do hub. D: JSON local com mapeamento/prévia/conflitos, preservando CSV. E: testes, lint/build local e revisão privada. Resultados reais e limites em estado.md.
 
-Não incrementar versão, commitar referências, fazer push ou publicar antecipadamente. Conferir o importador contra os JSONs pessoais quando disponibilizados; testar em aparelho antes de distribuir como 0.3.0.
+A 0.3.0 foi publicada após autorização, validação automatizada e revisão de privacidade. A validação em aparelho permanece pendente e declarada; referências e arquivos pessoais continuam excluídos da distribuição.
+
+## Refinamento 0.3.1
+
+- Formulários fixos por tipo, check no header, proteção contra descarte/envio repetido e Switch de tanque cheio.
+- Abastecimento compacto, posto pesquisável, motorista/pagamento visíveis, referência histórica de hodômetro.
+- Veículos com acesso direto e seleção centralizada; Configurações com header independente; pesquisa local integrada ao histórico.
+- Validação semântica dos JSONs originais em memória e aviso de normalização monetária; sem conversão de arquivos privados.
+- Publicação condicionada a testes/lint/build, assinatura estável e revisão de privacidade do código e APK.

@@ -1,6 +1,8 @@
 package app.keevo.ui
 
 import androidx.compose.foundation.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,7 +22,8 @@ import androidx.compose.ui.unit.dp
 import app.keevo.KeevoViewModel
 import app.keevo.core.*
 
-@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit, onDrivvo: () -> Unit = {}, onDrivvoJson: () -> Unit = {}, initialPage: String = "") {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit, onDrivvo: () -> Unit = {}, onDrivvoJson: () -> Unit = {}, initialPage: String = "", onExit: (() -> Unit)? = null) {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialPage) }
     LaunchedEffect(initialPage) { if (initialPage.isNotEmpty()) page = initialPage }
     var vehicleForm by remember { mutableStateOf(false) }; var vehicle by remember { mutableStateOf<Vehicle?>(null) }
@@ -30,72 +35,81 @@ import app.keevo.core.*
     var namedForm by remember { mutableStateOf(false) }; var namedId by remember { mutableStateOf<String?>(null) }; var namedValue by remember { mutableStateOf("") }
     val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "reasons" to "Motivos", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre")
     fun prefs(transform: (Preferences) -> Preferences) { vm.update { it.copy(preferences = transform(it.preferences)) } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (page.isNotEmpty()) item { TextButton(onClick = { page = "" }) { Icon(Icons.Rounded.ChevronLeft, null); Text("Configurações") } }
-        item { Heading(titles[page] ?: "Do seu jeito") }
-        if (page.isEmpty()) {
-            val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services", "reasons"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "reminders", "about"))
-            groups.forEach { (title, pages) ->
-                item { Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp)) }
-                items(pages) { key -> ListItem(headlineContent = { Text(titles.getValue(key)) }, trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clickable { page = key }) }
+    fun back() { if (initialPage.isNotEmpty() && onExit != null) onExit() else page = "" }
+    BackHandler(enabled = page.isNotEmpty() || onExit != null) { if (page.isEmpty()) onExit?.invoke() else back() }
+    Scaffold(topBar = { TopAppBar(title = { Text(titles[page] ?: "Configurações") }, navigationIcon = {
+        if (page.isNotEmpty() || onExit != null) IconButton(onClick = { if (page.isEmpty()) onExit?.invoke() else back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar") }
+    }) }) { padding ->
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (page.isEmpty()) {
+                val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services", "reasons"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "reminders", "about"))
+                groups.forEach { (title, pages) ->
+                    item { Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp)) }
+                    items(pages) { key -> ListItem(headlineContent = { Text(titles.getValue(key)) }, trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clickable { page = key }) }
+                }
             }
-        }
-        when (page) {
-            "general" -> {
-                item { Choice("Tema", ledger.preferences.theme, listOf("dark" to "Escuro", "light" to "Claro", "system" to "Sistema"), { v -> prefs { it.copy(theme = v) } }) }
-                item { Choice("Tela inicial", ledger.preferences.startScreen, listOf("history" to "Histórico", "reports" to "Relatórios"), { v -> prefs { it.copy(startScreen = v) } }) }
-                item { Toggle("Ocultar valores", ledger.preferences.hideAmounts, { v -> prefs { it.copy(hideAmounts = v) } }) }
-                item { Toggle("Mais recentes primeiro", ledger.preferences.newestFirst, { v -> prefs { it.copy(newestFirst = v) } }) }
-                item { Toggle("Exibir estabelecimento", ledger.preferences.showMerchant, { v -> prefs { it.copy(showMerchant = v) } }) }
-                item { Toggle("Exibir pagamento", ledger.preferences.showPayment, { v -> prefs { it.copy(showPayment = v) } }) }
-                item { Toggle("Exibir motorista", ledger.preferences.showDriver, { v -> prefs { it.copy(showDriver = v) } }) }
-                item { Toggle("Exibir horário", ledger.preferences.showTime, { v -> prefs { it.copy(showTime = v) } }) }
-                item { Text("Moeda: BRL · Formato brasileiro. Unidade de distância configurada por veículo.", style = MaterialTheme.typography.bodySmall) }
+            when (page) {
+                "general" -> {
+                    item { Choice("Tema", ledger.preferences.theme, listOf("dark" to "Escuro", "light" to "Claro", "system" to "Sistema"), { v -> prefs { it.copy(theme = v) } }) }
+                    item { Choice("Tela inicial", ledger.preferences.startScreen, listOf("history" to "Histórico", "reports" to "Relatórios"), { v -> prefs { it.copy(startScreen = v) } }) }
+                    item { Toggle("Ocultar valores", ledger.preferences.hideAmounts, { v -> prefs { it.copy(hideAmounts = v) } }) }
+                    item { Toggle("Mais recentes primeiro", ledger.preferences.newestFirst, { v -> prefs { it.copy(newestFirst = v) } }) }
+                    item { Toggle("Exibir estabelecimento", ledger.preferences.showMerchant, { v -> prefs { it.copy(showMerchant = v) } }) }
+                    item { Toggle("Exibir pagamento", ledger.preferences.showPayment, { v -> prefs { it.copy(showPayment = v) } }) }
+                    item { Toggle("Exibir motorista", ledger.preferences.showDriver, { v -> prefs { it.copy(showDriver = v) } }) }
+                    item { Toggle("Exibir horário", ledger.preferences.showTime, { v -> prefs { it.copy(showTime = v) } }) }
+                    item { Text("Moeda: BRL · Formato brasileiro. Unidade de distância configurada por veículo.", style = MaterialTheme.typography.bodySmall) }
+                }
+                "vehicles" -> {
+                    item { Button(onClick = { vehicle = null; vehicleForm = true }) { Text("Novo veículo") } }
+                    items(ledger.vehicles, key = { it.id }) { v ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = ledger.preferences.selectedVehicleId == v.id, enabled = !v.archived, onClick = { vm.selectVehicle(v.id) }, modifier = Modifier.semantics { contentDescription = "Ativar veículo ${v.name}" })
+                            Box(Modifier.weight(1f)) { ManagementRow(v.name + if (ledger.preferences.selectedVehicleId == v.id) " · ativo" else "", v.archived, { vehicle = v; vehicleForm = true }, { vm.update { Automotive.archiveVehicle(it, v.id, !v.archived) } }) }
+                        }
+                    }
+                }
+                "drivers" -> {
+                    item { Button(onClick = { driver = null; driverForm = true }) { Text("Novo motorista") } }
+                    item { Choice("Motorista padrão", ledger.preferences.defaultDriverId ?: "", listOf("" to "Nenhum") + ledger.drivers.filter { !it.archived }.map { it.id to it.name }, { id -> prefs { it.copy(defaultDriverId = id.takeIf(String::isNotBlank)) } }) }
+                    items(ledger.drivers, key = { it.id }) { d -> ManagementRow(d.name, d.archived, { driver = d; driverForm = true }, { vm.update { l -> l.copy(drivers = l.drivers.map { if (it.id == d.id) it.copy(archived = !it.archived) else it }, preferences = if (l.preferences.defaultDriverId == d.id && !d.archived) l.preferences.copy(defaultDriverId = null) else l.preferences) } }) }
+                }
+                "fuels" -> {
+                    item { Button(onClick = { fuel = null; fuelForm = true }) { Text("Novo combustível") } }
+                    items(ledger.fuels, key = { it.id }) { f -> ManagementRow("${f.name} · ${f.unit.symbol}", f.archived, { fuel = f; fuelForm = true }, { vm.update { l -> l.copy(fuels = l.fuels.map { if (it.id == f.id) it.copy(archived = !it.archived) else it }) } }) }
+                }
+                "stations", "merchants" -> {
+                    item { Button(onClick = { merchant = null; merchantForm = true }) { Text(if (page == "stations") "Novo posto" else "Novo estabelecimento") } }
+                    items(ledger.merchants.filter { page != "stations" || it.kind == MerchantKind.STATION }, key = { it.id }) { m -> ManagementRow(m.name + m.address.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), m.archived, { merchant = m; merchantForm = true }, { vm.update { l -> l.copy(merchants = l.merchants.map { if (it.id == m.id) it.copy(archived = !it.archived) else it }) } }) }
+                }
+                "services", "reasons" -> {
+                    item { Button(onClick = { namedId = null; namedValue = ""; namedForm = true }) { Text(if (page == "services") "Novo tipo de serviço" else "Novo motivo") } }
+                    if (page == "services") items(ledger.serviceTypes, key = { it.id }) { t -> ManagementRow(t.name, t.archived, { namedId = t.id; namedValue = t.name; namedForm = true }, { vm.update { l -> l.copy(serviceTypes = l.serviceTypes.map { if (it.id == t.id) it.copy(archived = !it.archived) else it }) } }) }
+                    else items(ledger.reasons, key = { it.id }) { r -> ManagementRow(r.name, r.archived, { namedId = r.id; namedValue = r.name; namedForm = true }, { vm.update { l -> l.copy(reasons = l.reasons.map { if (it.id == r.id) it.copy(archived = !it.archived) else it }) } }) }
+                }
+                "payments" -> {
+                    item { Button(onClick = { payment = null; paymentForm = true }) { Text("Novo pagamento") } }
+                    items(ledger.payments, key = { it.id }) { p -> ManagementRow(p.label, p.archived, { payment = p; paymentForm = true }, { vm.update { l -> l.copy(payments = l.payments.map { if (it.id == p.id) it.copy(archived = !it.archived) else it }) } }, p) }
+                }
+                "categories" -> {
+                    item { Button(onClick = { category = null; categoryForm = true }) { Text("Nova categoria") } }
+                    items(ledger.categories, key = { it.id }) { c -> ManagementRow("${c.space.label()} · ${c.name}", c.archived, { category = c; categoryForm = true }, { vm.update { l -> l.copy(categories = l.categories.map { if (it.id == c.id) it.copy(archived = !it.archived) else it }) } }) }
+                }
+                "data" -> {
+                    item { Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exportar backup JSON Keevo") } }
+                    item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup JSON Keevo") } }
+                    item { OutlinedButton(onClick = onDrivvo, modifier = Modifier.fillMaxWidth()) { Text("Importar CSV do Drivvo") } }
+                    item { OutlinedButton(onClick = onDrivvoJson, modifier = Modifier.fillMaxWidth()) { Text("Importar JSON do Drivvo") } }
+                    item { TextButton(onClick = vm::previewRecovery) { Text("Recuperar estado anterior à restauração") } }
+                    item { Text("Arquivos são processados neste aparelho. Não há conta, telemetria ou internet. Backups não são criptografados pelo Keevo. Exportação CSV ainda não disponível.", style = MaterialTheme.typography.bodySmall) }
+                }
+                "reminders" -> {
+                    item { Text("Avisos opcionais são ativados na aba Lembretes. A antecedência não projeta o hodômetro.") }
+                    item { var days by remember(ledger.preferences.reminderLeadDays) { mutableStateOf(ledger.preferences.reminderLeadDays.toString()) }; TextEntry(days, { days = it.filter(Char::isDigit).take(4) }, "Antecedência (dias)"); TextButton(onClick = { days.toIntOrNull()?.takeIf { it in 0..3650 }?.let { value -> prefs { it.copy(reminderLeadDays = value) } } }) { Text("Salvar antecedência por dias") } }
+                    item { var distance by remember(ledger.preferences.reminderLeadDistance) { mutableStateOf(ledger.preferences.reminderLeadDistance) }; DecimalEntry(distance, { distance = it }, "Antecedência de distância (unidade do veículo)"); TextButton(onClick = { if (runCatching { distance.replace(',', '.').toBigDecimal() >= java.math.BigDecimal.ZERO }.getOrDefault(false)) prefs { it.copy(reminderLeadDistance = distance.replace(',', '.')) } }) { Text("Salvar antecedência por distância") } }
+                }
+                "about" -> { item { Text("Keevo ${app.keevo.BuildConfig.VERSION_NAME} · GPL-3.0-only") }; item { Text("github.com/gabrielbr1802gcc/Keevo") }; item { Text("Despesas pessoais e manutenção, offline e sem anúncios.") } }
             }
-            "vehicles" -> {
-                item { Button(onClick = { vehicle = null; vehicleForm = true }) { Text("Novo veículo") } }
-                items(ledger.vehicles, key = { it.id }) { v -> ManagementRow(v.name + if (ledger.preferences.selectedVehicleId == v.id) " · ativo na navegação" else "", v.archived, { vehicle = v; vehicleForm = true }, { vm.update { Automotive.archiveVehicle(it, v.id, !v.archived) } }) }
-            }
-            "drivers" -> {
-                item { Button(onClick = { driver = null; driverForm = true }) { Text("Novo motorista") } }
-                item { Choice("Motorista padrão", ledger.preferences.defaultDriverId ?: "", listOf("" to "Nenhum") + ledger.drivers.filter { !it.archived }.map { it.id to it.name }, { id -> prefs { it.copy(defaultDriverId = id.takeIf(String::isNotBlank)) } }) }
-                items(ledger.drivers, key = { it.id }) { d -> ManagementRow(d.name, d.archived, { driver = d; driverForm = true }, { vm.update { l -> l.copy(drivers = l.drivers.map { if (it.id == d.id) it.copy(archived = !it.archived) else it }, preferences = if (l.preferences.defaultDriverId == d.id && !d.archived) l.preferences.copy(defaultDriverId = null) else l.preferences) } }) }
-            }
-            "fuels" -> {
-                item { Button(onClick = { fuel = null; fuelForm = true }) { Text("Novo combustível") } }
-                items(ledger.fuels, key = { it.id }) { f -> ManagementRow("${f.name} · ${f.unit.symbol}", f.archived, { fuel = f; fuelForm = true }, { vm.update { l -> l.copy(fuels = l.fuels.map { if (it.id == f.id) it.copy(archived = !it.archived) else it }) } }) }
-            }
-            "stations", "merchants" -> {
-                item { Button(onClick = { merchant = null; merchantForm = true }) { Text(if (page == "stations") "Novo posto" else "Novo estabelecimento") } }
-                items(ledger.merchants.filter { page != "stations" || it.kind == MerchantKind.STATION }, key = { it.id }) { m -> ManagementRow(m.name + m.address.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), m.archived, { merchant = m; merchantForm = true }, { vm.update { l -> l.copy(merchants = l.merchants.map { if (it.id == m.id) it.copy(archived = !it.archived) else it }) } }) }
-            }
-            "services", "reasons" -> {
-                item { Button(onClick = { namedId = null; namedValue = ""; namedForm = true }) { Text(if (page == "services") "Novo tipo de serviço" else "Novo motivo") } }
-                if (page == "services") items(ledger.serviceTypes, key = { it.id }) { t -> ManagementRow(t.name, t.archived, { namedId = t.id; namedValue = t.name; namedForm = true }, { vm.update { l -> l.copy(serviceTypes = l.serviceTypes.map { if (it.id == t.id) it.copy(archived = !it.archived) else it }) } }) }
-                else items(ledger.reasons, key = { it.id }) { r -> ManagementRow(r.name, r.archived, { namedId = r.id; namedValue = r.name; namedForm = true }, { vm.update { l -> l.copy(reasons = l.reasons.map { if (it.id == r.id) it.copy(archived = !it.archived) else it }) } }) }
-            }
-            "payments" -> {
-                item { Button(onClick = { payment = null; paymentForm = true }) { Text("Novo pagamento") } }
-                items(ledger.payments, key = { it.id }) { p -> ManagementRow(p.label, p.archived, { payment = p; paymentForm = true }, { vm.update { l -> l.copy(payments = l.payments.map { if (it.id == p.id) it.copy(archived = !it.archived) else it }) } }, p) }
-            }
-            "categories" -> {
-                item { Button(onClick = { category = null; categoryForm = true }) { Text("Nova categoria") } }
-                items(ledger.categories, key = { it.id }) { c -> ManagementRow("${c.space.label()} · ${c.name}", c.archived, { category = c; categoryForm = true }, { vm.update { l -> l.copy(categories = l.categories.map { if (it.id == c.id) it.copy(archived = !it.archived) else it }) } }) }
-            }
-            "data" -> {
-                item { Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exportar backup JSON Keevo") } }
-                item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup JSON Keevo") } }
-                item { OutlinedButton(onClick = onDrivvo, modifier = Modifier.fillMaxWidth()) { Text("Importar CSV do Drivvo") } }
-                item { OutlinedButton(onClick = onDrivvoJson, modifier = Modifier.fillMaxWidth()) { Text("Importar JSON do Drivvo") } }
-                item { TextButton(onClick = vm::previewRecovery) { Text("Recuperar estado anterior à restauração") } }
-                item { Text("Arquivos são processados neste aparelho. Não há conta, telemetria ou internet. Backups não são criptografados pelo Keevo. Exportação CSV ainda não disponível.", style = MaterialTheme.typography.bodySmall) }
-            }
-            "reminders" -> {
-                item { Text("Avisos opcionais são ativados na aba Lembretes. A antecedência não projeta o hodômetro.") }
-                item { var days by remember(ledger.preferences.reminderLeadDays) { mutableStateOf(ledger.preferences.reminderLeadDays.toString()) }; TextEntry(days, { days = it.filter(Char::isDigit).take(4) }, "Antecedência (dias)"); TextButton(onClick = { days.toIntOrNull()?.takeIf { it in 0..3650 }?.let { value -> prefs { it.copy(reminderLeadDays = value) } } }) { Text("Salvar antecedência por dias") } }
-                item { var distance by remember(ledger.preferences.reminderLeadDistance) { mutableStateOf(ledger.preferences.reminderLeadDistance) }; DecimalEntry(distance, { distance = it }, "Antecedência de distância (unidade do veículo)"); TextButton(onClick = { if (runCatching { distance.replace(',', '.').toBigDecimal() >= java.math.BigDecimal.ZERO }.getOrDefault(false)) prefs { it.copy(reminderLeadDistance = distance.replace(',', '.')) } }) { Text("Salvar antecedência por distância") } }
-            }
-            "about" -> { item { Text("Keevo ${app.keevo.BuildConfig.VERSION_NAME} · GPL-3.0-only") }; item { Text("github.com/gabrielbr1802gcc/Keevo") }; item { Text("Despesas pessoais e manutenção, offline e sem anúncios.") } }
         }
     }
     if (vehicleForm) VehicleEditor(ledger, vehicle, { vehicleForm = false }) { saved -> vm.saveVehicle(saved); vehicleForm = false }

@@ -1,6 +1,6 @@
 # Evolução automotiva — plano local
 
-Candidata a 0.3.0, sem alterar a versão distribuída nem publicar prematuramente.
+Plano da evolução entregue na 0.3.0. O refinamento posterior 0.3.1 é registrado em produto, arquitetura, etapas e estado.
 
 1. Estender modelos com defaults: veículos, motoristas, combustíveis/unidades, estabelecimentos, procedimentos e origem externa. JSON lógico 3, preservando schemas 1/2; tabela Room permanece 1.
 2. Configurações por subpáginas, gestão centralizada e seleção persistente de veículo, sem criação inline. Rascunhos de lançamentos permanecem montados ao abrir a gestão.

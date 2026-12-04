@@ -6,9 +6,9 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
-## Automotive improvements in 0.3.0
+## UX refinements in 0.3.1
 
-Version **0.3.0** extends the existing app with a more complete automotive workflow.
+Version **0.3.1** refines the existing automotive workflow with fixed entry forms, header save actions, a full-tank switch, compact driver/payment controls, direct vehicle management, contextual Settings headers, and accent-insensitive local history search.
 
 - Persistent active vehicle, compact vehicle header, and vehicle-scoped history, reports, reminders, and entry defaults. Multi-vehicle views require an explicit filter.
 - Vehicle and driver creation/editing/archiving only in **Settings**. Entry and import screens link to centralized management and keep their entry draft mounted underneath.
@@ -35,13 +35,15 @@ Non-liter refueling/charging, hour meters, vehicle images/attachments, and autom
 
 ## Install and update
 
-Download `Keevo-0.3.0.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
+Download `Keevo-0.3.1.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
 
-Before changing devices or uninstalling, use **Ajustes → Exportar backup JSON**. To restore, choose **Restaurar backup JSON** and review the confirmation: restoration replaces current data. The state before the last restoration can be recovered from Settings.
+Before changing devices or uninstalling, use **Configurações → Dados e privacidade → Exportar backup JSON Keevo**. To restore, choose **Restaurar backup JSON Keevo** and review the confirmation: restoration replaces current data. The state before the last restoration can be recovered from Settings.
 
 ## Import from Drivvo
 
-Export the selected vehicle's History as CSV in Drivvo. In Keevo, open **Ajustes → Importar CSV do Drivvo**, choose the file and destination vehicle, and review the preview before confirming.
+For original fuel/service JSON files, open **Configurações → Dados e privacidade → Importar JSON do Drivvo**, select one or both files, map existing vehicles, enable eligible missing-volume derivation when needed, and review before confirming. No conversion is required. Import adds records; it does not replace your database. See the [step-by-step guide](docs/importacao-drivvo.md).
+
+Export the selected vehicle's History as CSV in Drivvo. In Keevo, open **Configurações → Dados e privacidade → Importar CSV do Drivvo**, choose the file and destination vehicle, and review the preview before confirming.
 
 Portuguese and English refueling, service, and expense sections are supported. Choose the correct decimal format and day/month order; ISO dates are also accepted. Columns can be adjusted in the preview. This version expects **BRL, kilometers, and liters**; it does not convert foreign currencies, miles, gallons, charging sessions, or multiple fuels in one record. Unsupported and invalid rows are reported. Importing only valid rows requires an explicit choice.
 
