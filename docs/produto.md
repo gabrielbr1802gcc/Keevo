@@ -1,57 +1,43 @@
-# Produto e experiência
+# Produto e experiência — evolução automotiva local
 
-## Objetivo
+Keevo mantém sua arquitetura e identidade: app pessoal GPL-3.0-only, offline, interface pt-BR, README em inglês, paleta escura/clara existente, cartões arredondados, navegação flutuante e + com hub por contexto. Esta evolução integra a versão 0.3.0, com publicação autorizada após revisão de privacidade.
 
-Registrar e entender gastos cotidianos com poucos passos e detalhes suficientes para descobrir onde, quando, como e com o que se gasta. A inspiração no Drivvo é funcional: histórico, registros descritivos e relatórios; não copiar telas, marca ou ativos.
+## Contexto e gestão
 
-## Organização
+Carro tem veículo ativo persistente, identificado no cabeçalho por ícone, apelido, modelo/ano informados e leitura conhecida. Selecionar outro veículo troca o contexto automotivo inteiro. Histórico, indicadores, relatórios, lembretes e formulários usam esse veículo por padrão. Outros veículos entram apenas por filtro explícito. Despesas continua independente, incluindo Casa, Alimentação e Outras.
 
-Casa contém grupos Contas da casa (energia, água, aluguel, internet, gás e manutenção) e Alimentação (mercado, feira, delivery e refeições). Categorias são editáveis e podem ser arquivadas sem perder o histórico. Compras podem ter estabelecimento e observação.
+Veículos e motoristas só são criados, editados e arquivados em Configurações. Seletores e importadores apenas escolhem existentes ou encaminham à gestão. A gestão abre por cima do lançamento/importação, preservando o rascunho montado. Sem veículos, há atalho para Configurações → Veículos.
 
-Carro possui veículos separados e categorias como combustível, manutenção, seguro, impostos e estacionamento. Abastecimento pode registrar litros, combustível, hodômetro e tanque completo. Consumo só será calculado quando a sequência e os dados sustentarem a conta; ausência de informação não equivale a zero. Identificação por apelido, sem exigir placa.
+Cadastro mínimo de veículo: nome/apelido e tipo. Seções opcionais: marca/modelo/anos, propulsão/flex e combustíveis compatíveis, tanques, distância e leitura inicial, documentação opcional, aquisição/venda e observações. Não inferir atributos de apelidos nem exigir placa/VIN/Renavam. Motorista: apelido, observação e arquivamento; sem CPF/CNH. Padrão é opcional.
 
-## Navegação e histórico
+Configurações tem grupos e subpáginas de preferências, veículos, motoristas, combustíveis, postos/locais, tipos de serviço, motivos, categorias/despesas, pagamentos, dados/privacidade, lembretes e sobre. Catálogos arquivados mantêm vínculos históricos. Filiais não são fundidas apenas pelo nome.
 
-Entrada padrão: histórico em ordem de ocorrência, mais recente primeiro, agrupado por dia. Exibir valor, categoria, espaço, estabelecimento, data/hora e indicador de pagamento. Acesso rápido para adicionar, editar, consultar e excluir com confirmação ou possibilidade de desfazer.
+## Uso automotivo
 
-Configurações permitem escolher tela inicial, espaço padrão, campos visíveis e ordenação do histórico. Filtros por período, espaço, categoria, estabelecimento, veículo e pagamento devem persistir de forma previsível e oferecer limpar filtros. Estado vazio explica como começar. Oferecer opção para ocultar valores na tela.
+Timeline compacta por mês/ano, com ligação vertical, ícones funcionais, total mensal e somente indicadores válidos. Abastecimento prioriza combustível, valor, leitura, quantidade, preço e data. Serviço mostra primeiro procedimento + quantidade dos demais e valor único. Abrir permite editar/consultar todos os procedimentos. Lembretes aparecem em lista curta no topo.
 
-## Adicionar lançamento
+Abastecimento: veículo, data/hora, hodômetro com leitura conhecida, combustível priorizado pelas preferências do veículo, preço/L + litros + total, tanque completo/parcial, posto e motorista opcional. Pagamento, desconto já incluído no total, observações, motivo e abastecimento omitido ficam em Mais detalhes. Os dois últimos campos válidos editados calculam o terceiro com BigDecimal; entrada inválida não apaga valores manuais. Layout alternativo para fonte ampliada/tela estreita. GPS é opcional, pontual e solicitado pelo usuário.
 
-Escolher Casa ou Carro. Em Casa, escolher Contas da casa ou Alimentação e depois a categoria. Pedir valor, data/hora preenchida com o instante atual e forma de pagamento. Permitir editar data, escolher estabelecimento, descrição e local manual. Carro pede veículo e apresenta apenas campos pertinentes à categoria.
+Serviços mantêm um evento financeiro único com procedimentos e valores individuais. A soma dos procedimentos é o total; não somar o evento novamente na distribuição por procedimento. Serviços simples antigos continuam válidos. Desconto é informação já incorporada no total/valores informados, sem subtração automática adicional.
 
-Cadastro rápido não deve exigir descrição, coordenadas ou cadastro prévio de estabelecimento. Permitir salvar offline. Valor zero ou negativo não representa despesa comum: correção, reembolso e estorno devem ter semântica própria quando implementados.
+O hub preserva os seis tipos e o grid por contexto, com fade, scale discreto e pequeno deslocamento em cerca de 190 ms. Escala de animação desativada no sistema remove a duração. Voltar e restauração do hub aberto continuam disponíveis.
 
-Pagamento: dinheiro, Pix e cartão; apelido e cor configurável para cada opção. Cartão exibe apenas final de quatro dígitos. Cor é detalhe visual, nunca o único identificador. Não pedir CPF, chave Pix ou dados de autenticação.
+## Indicadores
 
-Localização: ação explícita “Usar minha localização”, com explicação curta. Guardar horário e coordenadas somente se autorizado. Sem rastreamento em segundo plano. Nome do estabelecimento é informado/escolhido pelo usuário; GPS não identifica uma loja sozinho. Geocodificação futura exige avaliar envio de coordenadas e disponibilidade offline.
+Médias são distância total elegível / volume total elegível de intervalos fechados entre tanques completos. Parciais intermediários entram, o tanque inicial não. Leitura ausente, regressiva/igual, abastecimento omitido e mudança incompatível de combustível/unidade quebram a janela. Não misturar veículos, combustíveis e unidades, nem tirar média aritmética de km/L.
 
-## Relatórios
+Indicadores mensais usam apenas dados selecionados. Um intervalo só entra no resumo se todos seus eventos forem elegíveis dentro do mês/período. A média individual fica no evento que fecha o intervalo. Distância observada exige pelo menos duas leituras crescentes; custo por distância exige que todos os eventos selecionados tenham leitura na mesma janela. É gasto selecionado / distância observada, não custo de combustível efetivamente consumido. Comparação anterior só aparece com base existente e cobertura de ambos os meses pelos limites do filtro. Informações desconhecidas ficam ausentes; nunca preencher com zero, prever autonomia ou projetar hodômetro.
 
-Primeira versão: total no período, evolução temporal e distribuição por categoria e estabelecimento. Permitir escolher Casa, Carro ou ambos, categorias, pagamentos, locais e veículos incluídos. Mostrar filtros ativos, unidade, período e tratamento dos reembolsos. Mesma seleção gera o mesmo total no resumo, gráfico e lista detalhada.
+## Dados e importação
 
-Perguntas suportadas: onde compro mais vezes? Onde gasto mais? Qual posto recebeu mais dinheiro no mês? Frequência conta compras distintas; gasto soma valores elegíveis. Abastecimento também pode comparar preço por litro e volume; não confundir posto mais frequentado, maior gasto e maior preço unitário.
+Backup Keevo e JSON externo Drivvo são fluxos distintos. CSV existente permanece. JSON aceita arquivos de abastecimentos/serviços juntos ou separados e detecta conteúdo pelos identificadores. Cada veículo de origem deve ser associado a um veículo já cadastrado; compartilhar um destino exige confirmação. Origem de motorista/pagamento é preservada; motorista só é associado a cadastro existente por escolha do usuário.
 
-Períodos com início inclusivo e fim exclusivo, interpretados no fuso escolhido. Incluir grupo “Sem estabelecimento” para não ocultar gastos sem local. Permitir salvar configurações de relatórios; escolher séries e métricas mais avançadas pode vir depois.
+Prévia informa encontrados, válidos, duplicados, conflitos, candidatos CSV/JSON, problemas, estabelecimentos, procedimentos, volumes derivados e total. Identidade externa usa provedor, escopo, tipo, veículo externo e id_unico ou ID de registro. Mesmo arquivo é idempotente; alterações de origem viram conflitos, sem substituir edições locais. Candidatos CSV/JSON são conservadores e exigem decisão explícita. Importação parcial requer escolha. Confirmação acrescenta dados em transação, nunca substitui Ledger nem cria veículos/motoristas.
 
-## Portabilidade e privacidade
+Volume ausente só pode ser derivado, com consentimento, para registro simples líquido com preço positivo e sem desconto: total / preço, HALF_UP em 3 casas. Proveniência preserva fornecido/derivado. Múltiplos combustíveis, recargas, gratuidade, parcelamento não trivial e regras insuficientes são relatados, não inventados. data é o evento; data_acao é metadado de origem. Datas sem offset usam o fuso explicitado na prévia; sem hora, a informação é marcada desconhecida.
 
-Exportar e importar JSON já na primeira versão utilizável, incluindo cadastros, lançamentos e preferências portáveis. Exibir que backup contém dados sensíveis e pode conter localização. Não chamar JSON de backup criptografado. Compartilhamento e armazenamento são escolhidos pelo usuário.
+## Privacidade e limites
 
-CSV fica para etapa posterior e deve respeitar os filtros do relatório, formato documentado e proteção contra fórmulas de planilha. CSV é análise tabular, não substituto do backup completo.
+References/refs contém referências privadas e não entra no Git ou APK. Nenhum material real vira fixture, screenshot pública ou log de registros. Sem API/login/scraping Drivvo, rede, analytics, backend ou geocodificação externa. Importar/exportar próprios dados permanece gratuito.
 
-Sem analytics, publicidade, conta obrigatória ou transmissão silenciosa. Não prometer sigilo absoluto: dispositivos, backups e permissões têm limites. Definir política explícita para backup do sistema Android antes da distribuição. Sincronização futura é opt-in, com desenho de segurança próprio e exclusão/exportação de dados.
-
-## Decisões abertas
-
-Nome definido: Keevo. Licença escolhida: GPL-3.0-only. Permanecem abertas: distribuição em lojas; preferência por eventual iOS/web; provedor e modelo de confiança da sincronização; necessidade de parcelas, vencimentos, recorrências, receitas e anexos. Estes últimos não bloqueiam o registro inicial e não são recursos prometidos do MVP.
-
-## Revisão aprovada para 0.2.0
-
-A navegação principal passa a Carro e Despesas, com seletor central no topo. Casa passa a ser um tipo de Despesas, ao lado de Alimentação e Outras. O + central da barra inferior abre os tipos de lançamento e Lembrete. As abas de edição permitem alternar tipos sem uma lista longa de todos os campos.
-
-Abastecimento concentra veículo e data/hora em controles discretos editáveis, combustível em seleção, hodômetro e uma linha de preço/L, litros e total com cálculo de qualquer terceiro valor. A confirmação de tanque cheio/parcial alimenta médias por intervalos completos. Serviços reúne manutenção, impostos, estacionamento e outros no seletor de categoria. Local, observações, GPS e cadastros extras ficam recolhidos.
-
-O feedback sobre pneus foi esclarecido: não incluir marcação de pneus no abastecimento. Criar apenas lembrete ocasional de calibragem, padrão de 30 dias, com edição, adiamento e desativação. Lembretes manuais aceitam data ou hodômetro, e avisos locais opcionais.
-
-Importar CSV do Drivvo em Ajustes com prévia, destino, formato numérico/data, associação de colunas, erros por linha e opção explícita de importar apenas válidas. Despesas, serviços e abastecimentos suportados em km/L/BRL; não substituir registros existentes. Exportação CSV segue futura. README em inglês; interface permanece em português.
+Imagens de veículos/anexos, recarga elétrica/quantidades não líquidas e horímetro ficam preparados no cadastro quando pertinente, mas sem fluxo incompleto. Lembrete mensal de pneus permanece editável/desativável, sem perguntas de calibragem nos abastecimentos. Avisos opcionais e antecedência por data/distância usam somente leituras registradas.

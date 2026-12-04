@@ -15,16 +15,23 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [28], qualifiers = "w411dp-h891dp-420dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MainActivityTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    @Test fun `cold start opens history and saves first offline purchase`() {
+    val compose = createAndroidComposeRule<MainActivity>()
+    private val cleanData = object : org.junit.rules.ExternalResource() {
+        override fun before() { androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().deleteDatabase("keevo.db") }
+    }
+    @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain.outerRule(cleanData).around(compose)
+    @Test fun `opens persisted context and saves household purchase offline`() {
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Adicionar lançamento").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Alterar entre Carro e Despesas").performClick()
+        compose.onAllNodesWithText("Despesas").onLast().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Seu dia, em contas.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Adicionar lançamento").performClick()
         compose.onNodeWithText("Casa", useUnmergedTree = true).performClick()
         compose.onNodeWithText("Valor (R$)").performTextInput("18,50")
         compose.onNodeWithText("Estabelecimento (opcional)").performScrollTo().performTextInput("Loja de teste")
         compose.onNodeWithText("Salvar lançamento").performScrollTo().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Loja de teste").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Loja de teste").assertIsDisplayed()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Salvar lançamento").fetchSemanticsNodes().isEmpty() }
+        compose.onAllNodesWithText("Loja de teste").onFirst().assertIsDisplayed()
         compose.runOnIdle {
             val view = compose.activity.window.decorView
             val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)

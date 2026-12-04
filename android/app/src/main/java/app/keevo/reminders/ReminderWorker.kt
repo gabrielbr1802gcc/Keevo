@@ -33,7 +33,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             if (!ledger.preferences.notificationsEnabled) return Result.success()
             manager.createNotificationChannel(NotificationChannel("reminders", "Lembretes", NotificationManager.IMPORTANCE_DEFAULT))
             val sent = applicationContext.getSharedPreferences("reminder-delivery", Context.MODE_PRIVATE)
-            ledger.reminders.filter { Reminders.isDue(ledger, it) }.forEach { reminder ->
+            ledger.reminders.filter { Reminders.isNear(ledger, it) }.forEach { reminder ->
                 val key = "${reminder.id}:${reminder.dueDate}:${reminder.dueOdometer}"
                 if (!sent.getBoolean(key, false)) {
                     val intent = PendingIntent.getActivity(applicationContext, 0, Intent(applicationContext, MainActivity::class.java).putExtra("showReminders", true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

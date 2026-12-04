@@ -79,6 +79,15 @@ class LedgerStoreTest {
         val reloaded = store.load()
         assertEquals(migrated.expenses, reloaded.expenses)
         assertEquals(1, reloaded.reminders.size)
-        assertTrue(db.ledger().read()!!.json.contains("\"schemaVersion\": 2"))
+        assertTrue(db.ledger().read()!!.json.contains("\"schemaVersion\": 3"))
+    }
+    @Test fun `selected vehicle drivers catalogs and filters survive offline reopening`() = runBlocking {
+        val original = store.load()
+        val vehicle = Vehicle(id = "car-synthetic", name = "Carro sintético", model = "Modelo sintético", modelYear = 2020)
+        val driver = Driver(id = "driver-synthetic", name = "Condutor sintético")
+        val saved = store.update { Automotive.selectVehicle(it.copy(vehicles = listOf(vehicle), drivers = listOf(driver), filters = Filters(space = Space.CAR), preferences = it.preferences.copy(defaultDriverId = driver.id)), vehicle.id) }
+        db.close(); open()
+        assertEquals(saved, store.load())
+        assertEquals("car-synthetic", store.load().preferences.selectedVehicleId)
     }
 }

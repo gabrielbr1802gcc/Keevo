@@ -1,6 +1,8 @@
 package app.keevo.ui
 
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
@@ -99,6 +101,40 @@ class KeevoUiTest {
         compose.onNodeWithText("Repetir a cada (dias, opcional)").performTextInput("45")
         compose.onNodeWithText("Salvar lembrete").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("tires-car", saved?.id); assertEquals(45, saved?.repeatDays) }
+    }
+    @Test fun `empty automotive form routes to centralized settings and has no inline creation`() {
+        var destination: String? = null
+        compose.setContent { KeevoTheme("dark") { Surface { ExpenseEditor(initialLedger(), null, {}, { _, _ -> }, {}, onManage = { destination = it }, initialKind = EntryKind.FUEL) } } }
+        compose.onNodeWithText("Novo veículo").assertDoesNotExist()
+        compose.onNodeWithText("Configurações → Veículos", substring = true).performClick()
+        compose.runOnIdle { assertEquals("vehicles", destination) }
+    }
+    @Test fun `CSV importer only selects existing vehicles or routes to settings`() {
+        var routed = false
+        val document = DrivvoCsv.read("Abastecimentos\nData;Valor total;Litros\n01/11/2026;100;20")
+        compose.setContent { KeevoTheme("dark") { Surface { DrivvoImportScreen(initialLedger(), document, false, {}, {}, { routed = true }) } } }
+        compose.onNodeWithText("Novo veículo").assertDoesNotExist()
+        compose.onNodeWithText("Configurações → Veículos", substring = true).performClick()
+        compose.runOnIdle { assertTrue(routed) }
+    }
+    @Test fun `maintenance form saves two internal procedures as one expense`() {
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        var saved: Expense? = null
+        compose.setContent { KeevoTheme("dark") { Surface { ExpenseEditor(ledger, null, {}, { e, _ -> saved = e }, {}, initialKind = EntryKind.SERVICE) } } }
+        compose.onNodeWithText("Adicionar procedimento").performScrollTo().performClick()
+        compose.onAllNodesWithText("Valor do procedimento (R$)")[0].performScrollTo().performTextInput("10")
+        compose.onNodeWithText("Adicionar procedimento").performScrollTo().performClick()
+        compose.onAllNodesWithText("Valor do procedimento (R$)")[1].performScrollTo().performTextInput("25")
+        compose.onNodeWithText("Salvar lançamento").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(3500L, saved?.amountCents); assertEquals(2, saved?.serviceItems?.size) }
+    }
+    @Test fun `narrow light vehicle header handles long labels and selects existing vehicle`() {
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "a", name = "Veículo com identificação longa de teste", model = "Modelo", modelYear = 2020), Vehicle(id = "b", name = "Segundo veículo")), preferences = Preferences(selectedVehicleId = "a"))
+        var selected: String? = null
+        compose.setContent { KeevoTheme("light") { Surface(modifier = androidx.compose.ui.Modifier.width(280.dp)) { VehicleHeader(ledger, { selected = it }, {}) } } }
+        compose.onNodeWithContentDescription("Selecionar veículo").performClick()
+        compose.onNodeWithText("Segundo veículo").performClick()
+        compose.runOnIdle { assertEquals("b", selected) }
     }
     private fun capture(name: String) {
         val target = File("build/keevo-screenshots/$name.png")

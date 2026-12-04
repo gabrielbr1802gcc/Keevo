@@ -16,8 +16,8 @@ enum class CsvField(val label: String) {
 }
 data class CsvTable(val title: String, val kind: EntryKind?, val headers: List<String>, val rows: List<CsvRow>, val mapping: Map<CsvField, Int>)
 data class CsvDocument(val tables: List<CsvTable>, val ignoredRows: Int)
-data class CsvOptions(val vehicleId: String, val paymentId: String, val dayFirst: Boolean = true, val decimalComma: Boolean = true, val skipInvalid: Boolean = false, val mappings: Map<Int, Map<CsvField, Int>> = emptyMap(), val zoneId: String = ZoneId.systemDefault().id)
-data class CsvPreview(val ledger: Ledger, val added: Int, val duplicates: Int, val issues: List<String>, val ignored: Int, val addedTotal: Long)
+data class CsvOptions(val vehicleId: String, val paymentId: String, val dayFirst: Boolean = true, val decimalComma: Boolean = true, val skipInvalid: Boolean = false, val mappings: Map<Int, Map<CsvField, Int>> = emptyMap(), val zoneId: String = ZoneId.systemDefault().id, val includePossibleJsonDuplicates: Boolean = false)
+data class CsvPreview(val ledger: Ledger, val added: Int, val duplicates: Int, val issues: List<String>, val ignored: Int, val addedTotal: Long, val possibleJsonDuplicates: Int = 0)
 
 object DrivvoCsv {
     private val aliases = mapOf(
@@ -131,10 +131,11 @@ object DrivvoCsv {
     fun preview(ledger: Ledger, document: CsvDocument, options: CsvOptions): CsvPreview {
         require(ledger.vehicles.any { it.id == options.vehicleId && !it.archived }) { "Selecione um veículo ativo." }
         require(options.paymentId == "unknown-import" || ledger.payments.any { it.id == options.paymentId && !it.archived }) { "Selecione o pagamento para os registros importados." }
+        require(ledger.vehicles.first { it.id == options.vehicleId }.distanceUnit == DistanceUnit.KM) { "O CSV atual requer um veículo configurado em quilômetros." }
         val categories = ledger.categories.toMutableList(); val merchants = ledger.merchants.toMutableList(); val expenses = ledger.expenses.toMutableList()
         val keys = ledger.expenses.mapNotNull { it.importKey }.toMutableSet()
         val occurrences = mutableMapOf<String, Int>()
-        val issues = mutableListOf<String>(); var duplicate = 0; var added = 0; var total = 0L
+        val issues = mutableListOf<String>(); var duplicate = 0; var possibleJsonDuplicates = 0; var added = 0; var total = 0L
         document.tables.forEachIndexed { tableIndex, table ->
             val map = options.mappings[tableIndex] ?: table.mapping
             val unitsUnsupported = table.headers.any { Regex("(?i)(\\bmi\\b|mile|gallon|galão|galao|\\bgal\\b|kwh|hour|hora-metro|horimetro)").containsMatchIn(it) }
@@ -175,12 +176,15 @@ object DrivvoCsv {
                     val occurrence = occurrences.getOrDefault(baseKey, 0) + 1
                     occurrences[baseKey] = occurrence
                     val key = if (occurrence == 1) baseKey else hash("$baseKey#$occurrence")
-                    if (!keys.add(key)) { duplicate++; continue }
+                    if (key in keys) { duplicate++; continue }
+                    val possibleJson = ledger.expenses.any { e -> e.externalSource?.provider == "drivvo" && e.vehicleId == options.vehicleId && e.amountCents == cents && e.occurredAt.take(10) == at.toString().take(10) && e.odometer?.toBigDecimalOrNull() == km?.toBigDecimalOrNull() }
+                    if (possibleJson) { possibleJsonDuplicates++; if (!options.includePossibleJsonDuplicates) continue }
+                    keys.add(key)
                     if (categories.none { it.id == category.id }) categories += category
                     if (merchant != null && merchants.none { it.id == merchant.id }) merchants += merchant
                     expenses += Expense(id = "drivvo-$key", space = Space.CAR, categoryId = category.id, amountCents = cents, occurredAt = at.toString(), zoneId = options.zoneId, paymentId = options.paymentId, merchantId = merchant?.id, vehicleId = options.vehicleId,
                         note = note, fuelLiters = liters?.setScale(3, RoundingMode.HALF_UP)?.toPlainString(), odometer = km, fuelType = fuel, fullTank = full, missedPrevious = missed, entryKind = if (isFuel) EntryKind.FUEL else EntryKind.SERVICE,
-                        unitPrice = price?.setScale(3, RoundingMode.HALF_UP)?.toPlainString(), importKey = key)
+                        unitPrice = price?.setScale(3, RoundingMode.HALF_UP)?.toPlainString(), importKey = key, timeKnown = cell(CsvField.TIME).isNotBlank() || Regex("[T ]+[0-9]{1,2}:").containsMatchIn(cell(CsvField.DATE)))
                     total = Math.addExact(total, cents); added++
                 } catch (e: Exception) { issues += "Linha ${row.line}: ${e.message ?: "dados inválidos"}" }
             }
@@ -188,6 +192,6 @@ object DrivvoCsv {
         val payments = if (options.paymentId == "unknown-import" && ledger.payments.none { it.id == "unknown-import" }) ledger.payments + PaymentMethod(id = "unknown-import", type = PaymentType.UNKNOWN, name = "Não informado (Drivvo)", color = 0xFF9893A6) else ledger.payments
         val candidate = ledger.copy(categories = categories, merchants = merchants, expenses = expenses, payments = payments)
         Backups.validate(candidate)
-        return CsvPreview(candidate, added, duplicate, issues, document.ignoredRows, total)
+        return CsvPreview(candidate, added, duplicate, issues, document.ignoredRows, total, possibleJsonDuplicates)
     }
 }

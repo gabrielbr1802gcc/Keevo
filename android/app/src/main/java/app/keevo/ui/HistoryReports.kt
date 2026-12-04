@@ -41,7 +41,8 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
         }
     }
 }
-@Composable fun HistoryScreen(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onSpace: (Space?) -> Unit) {
+@Composable fun HistoryScreen(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onSpace: (Space?) -> Unit, onManageVehicles: () -> Unit = {}) {
+    if (ledger.filters.space == Space.CAR) { AutomotiveHistory(ledger, onEdit, onAdd, onFilter, onManageVehicles); return }
     val filtered = remember(ledger) { Reports.select(ledger, ledger.filters) }
     val expenses = filtered.sortedWith(if (ledger.preferences.newestFirst) compareByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() } else compareBy { OffsetDateTime.parse(it.occurredAt).toInstant() })
     val grouped = expenses.groupBy { OffsetDateTime.parse(it.occurredAt).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }
@@ -65,7 +66,7 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
                             Text(category?.name ?: "Categoria", fontWeight = FontWeight.SemiBold)
                             if (ledger.preferences.showMerchant) Text(ledger.merchants.find { it.id == expense.merchantId }?.name ?: "Sem estabelecimento", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (ledger.preferences.showPayment) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { PaymentDot(payment); Text(payment?.label ?: "", style = MaterialTheme.typography.labelSmall) }
-                            if (ledger.preferences.showTime) Text(OffsetDateTime.parse(expense.occurredAt).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (ledger.preferences.showTime && expense.timeKnown) Text(OffsetDateTime.parse(expense.occurredAt).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(if (ledger.preferences.hideAmounts) "••••" else Money.format(expense.amountCents), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                     }
@@ -81,21 +82,22 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
     var presetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
     val selected = remember(ledger) { Reports.select(ledger, ledger.filters) }
-    val rows = remember(ledger, grouping, metric) { Reports.group(ledger, selected, grouping, metric == "frequency") }
+    val rows = remember(ledger, grouping, metric) { if (grouping == "procedures") AutomotiveMetrics.procedureTotals(selected) else Reports.group(ledger, selected, grouping, metric == "frequency") }
     val max = rows.maxOfOrNull { it.second } ?: 1L
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 110.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Heading("Entenda seus gastos", "Escolha o que entra na conta.") }
         item { SummaryCard(ledger, selected) }
+        if (ledger.filters.space == Space.CAR) item { val summary = AutomotiveMetrics.calculate(ledger, selected); Text(listOfNotNull(summary.distance?.let { "$it ${summary.distanceUnit?.symbol} observados" }, summary.economy?.let { "$it ${summary.distanceUnit?.symbol}/L em intervalos completos" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
         item { OutlinedButton(onClick = onFilter, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Tune, null); Text(" Período e itens incluídos") } }
-        item { Choice("Agrupar por", grouping, listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento"), { grouping = it }) }
-        item { Choice("Comparar", metric, listOf("amount" to "Valor gasto", "frequency" to "Quantidade de compras"), { metric = it }) }
+        item { Choice("Agrupar por", grouping, listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento", "procedures" to "Procedimentos"), { grouping = it; if (it == "procedures") metric = "amount" }) }
+        if (grouping != "procedures") item { Choice("Comparar", metric, listOf("amount" to "Valor gasto", "frequency" to "Quantidade de compras"), { metric = it }) }
         item { Text(if (grouping == "month") "Evolução no período" else "Distribuição dos lançamentos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (rows.isEmpty()) item { EmptyState("Ainda sem dados", "Seus relatórios aparecem depois dos primeiros lançamentos.") }
         items(rows) { (name, value) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text(if (metric == "frequency") "$value ${if (value == 1L) "compra" else "compras"}" else if (ledger.preferences.hideAmounts) "••••" else Money.format(value), fontWeight = FontWeight.SemiBold)
+                    Text(if (metric == "frequency" && grouping != "procedures") "$value ${if (value == 1L) "compra" else "compras"}" else if (ledger.preferences.hideAmounts) "••••" else Money.format(value), fontWeight = FontWeight.SemiBold)
                 }
                 RoundedChartBar(if (max == 0L) 0f else value.toFloat() / max.toFloat(), if (metric == "frequency") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
             }

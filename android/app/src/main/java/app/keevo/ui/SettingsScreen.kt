@@ -18,66 +18,96 @@ import androidx.compose.ui.unit.dp
 import app.keevo.KeevoViewModel
 import app.keevo.core.*
 
-@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit, onDrivvo: () -> Unit = {}) {
-    val p = ledger.preferences
-    var section by remember { mutableStateOf("") }
-    var paymentOpen by remember { mutableStateOf(false) }
-    var editingPayment by remember { mutableStateOf<PaymentMethod?>(null) }
-    var vehicleOpen by remember { mutableStateOf(false) }
-    var editingVehicle by remember { mutableStateOf<Vehicle?>(null) }
-    var categoryOpen by remember { mutableStateOf(false) }
-    var editingCategory by remember { mutableStateOf<Category?>(null) }
-    var editingMerchant by remember { mutableStateOf<Merchant?>(null) }
-    fun prefs(change: (Preferences) -> Preferences) { vm.update { it.copy(preferences = change(it.preferences)) } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Heading("Do seu jeito", "Seus dados ficam neste dispositivo.") }
-        item { Heading("Aparência e início") }
-        item { Choice("Tema", p.theme, listOf("dark" to "Escuro", "light" to "Claro", "system" to "Usar o sistema"), { theme -> prefs { it.copy(theme = theme) } }) }
-        item { Choice("Tela ao abrir", p.startScreen, listOf("history" to "Histórico", "reports" to "Relatórios"), { value -> prefs { it.copy(startScreen = value) } }) }
-        item { Choice("Espaço padrão", p.defaultSpace, Space.entries.map { it to it.label() }, { space -> vm.update { it.copy(preferences = it.preferences.copy(defaultSpace = space), filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } }) }
-        item { Toggle("Ocultar valores", p.hideAmounts, { v -> prefs { it.copy(hideAmounts = v) } }) }
-        item { Heading("Histórico") }
-        item { Toggle("Mais recentes primeiro", p.newestFirst, { v -> prefs { it.copy(newestFirst = v) } }) }
-        item { Toggle("Exibir estabelecimento", p.showMerchant, { v -> prefs { it.copy(showMerchant = v) } }) }
-        item { Toggle("Exibir forma de pagamento", p.showPayment, { v -> prefs { it.copy(showPayment = v) } }) }
-        item { Toggle("Exibir horário", p.showTime, { v -> prefs { it.copy(showTime = v) } }) }
-        item { HorizontalDivider() }
-        item { Heading("Cadastros", "Arquivar impede novos usos e preserva lançamentos antigos.") }
-        item { Choice("Gerenciar", section, listOf("" to "Selecione um cadastro", "payments" to "Pagamentos", "categories" to "Categorias", "vehicles" to "Veículos", "merchants" to "Estabelecimentos"), { section = it }) }
-        when (section) {
-            "payments" -> {
-                item { FilledTonalButton(onClick = { editingPayment = null; paymentOpen = true }) { Text("Novo pagamento") } }
-                items(ledger.payments, key = { "pay-${it.id}" }) { payment -> ManagementRow(payment.label, payment.archived, { editingPayment = payment; paymentOpen = true }, { vm.update { l -> l.copy(payments = l.payments.map { if (it.id == payment.id) it.copy(archived = !it.archived, updatedAt = now()) else it }) } }, payment) }
-            }
-            "categories" -> {
-                item { FilledTonalButton(onClick = { editingCategory = null; categoryOpen = true }) { Text("Nova categoria") } }
-                items(ledger.categories, key = { "cat-${it.id}" }) { category -> ManagementRow("${category.space.label()} · ${category.group} · ${category.name}", category.archived, { editingCategory = category; categoryOpen = true }, { vm.update { l -> l.copy(categories = l.categories.map { if (it.id == category.id) it.copy(archived = !it.archived, updatedAt = now()) else it }) } }) }
-            }
-            "vehicles" -> {
-                item { FilledTonalButton(onClick = { editingVehicle = null; vehicleOpen = true }) { Text("Novo veículo") } }
-                items(ledger.vehicles, key = { "car-${it.id}" }) { vehicle -> ManagementRow(vehicle.name, vehicle.archived, { editingVehicle = vehicle; vehicleOpen = true }, { vm.update { l -> l.copy(vehicles = l.vehicles.map { if (it.id == vehicle.id) it.copy(archived = !it.archived, updatedAt = now()) else it }) } }) }
-            }
-            "merchants" -> {
-                item { Text("Os estabelecimentos aparecem ao salvar compras. Renomeie mantendo o histórico agrupado.", style = MaterialTheme.typography.bodySmall) }
-                items(ledger.merchants, key = { "merchant-${it.id}" }) { merchant -> OutlinedButton(onClick = { editingMerchant = merchant }, modifier = Modifier.fillMaxWidth()) { Text(merchant.name, Modifier.weight(1f)); Icon(Icons.Rounded.Edit, "Renomear estabelecimento") } }
+@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit, onDrivvo: () -> Unit = {}, onDrivvoJson: () -> Unit = {}, initialPage: String = "") {
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialPage) }
+    LaunchedEffect(initialPage) { if (initialPage.isNotEmpty()) page = initialPage }
+    var vehicleForm by remember { mutableStateOf(false) }; var vehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var driverForm by remember { mutableStateOf(false) }; var driver by remember { mutableStateOf<Driver?>(null) }
+    var fuelForm by remember { mutableStateOf(false) }; var fuel by remember { mutableStateOf<Fuel?>(null) }
+    var merchantForm by remember { mutableStateOf(false) }; var merchant by remember { mutableStateOf<Merchant?>(null) }
+    var paymentForm by remember { mutableStateOf(false) }; var payment by remember { mutableStateOf<PaymentMethod?>(null) }
+    var categoryForm by remember { mutableStateOf(false) }; var category by remember { mutableStateOf<Category?>(null) }
+    var namedForm by remember { mutableStateOf(false) }; var namedId by remember { mutableStateOf<String?>(null) }; var namedValue by remember { mutableStateOf("") }
+    val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "reasons" to "Motivos", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre")
+    fun prefs(transform: (Preferences) -> Preferences) { vm.update { it.copy(preferences = transform(it.preferences)) } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (page.isNotEmpty()) item { TextButton(onClick = { page = "" }) { Icon(Icons.Rounded.ChevronLeft, null); Text("Configurações") } }
+        item { Heading(titles[page] ?: "Do seu jeito") }
+        if (page.isEmpty()) {
+            val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services", "reasons"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "reminders", "about"))
+            groups.forEach { (title, pages) ->
+                item { Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp)) }
+                items(pages) { key -> ListItem(headlineContent = { Text(titles.getValue(key)) }, trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clickable { page = key }) }
             }
         }
-        item { HorizontalDivider() }
-        item { Heading("Trazer do Drivvo", "Importe o CSV de um veículo, confira as colunas e a prévia antes de salvar.") }
-        item { OutlinedButton(onClick = onDrivvo, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.DirectionsCar, null); Text(" Importar CSV do Drivvo") } }
-        item { Heading("Backup e recuperação", "Atualizações preservam os dados. O JSON serve como cópia extra e permite trocar de instalação.") }
-        item { Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.FileUpload, null); Text(" Exportar backup JSON") } }
-        item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.FileDownload, null); Text(" Restaurar backup JSON") } }
-        item { TextButton(onClick = vm::previewRecovery) { Text("Recuperar dados anteriores à última restauração") } }
-        item { Text("O backup inclui locais registrados e não é criptografado. O backup automático do Android está desativado. Exporte antes de desinstalar ou trocar de aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { HorizontalDivider() }
-        item { Heading("Keevo", "Versão ${app.keevo.BuildConfig.VERSION_NAME} · GPL-3.0-only") }
-        item { Text("Feito para cuidar dos gastos da casa e do carro. Sem anúncios, sem conta e sem permissão de internet. Localização só quando você pedir.\n\nExportação CSV, parcelas, receitas e sincronização ficam para versões futuras.", style = MaterialTheme.typography.bodyMedium) }
+        when (page) {
+            "general" -> {
+                item { Choice("Tema", ledger.preferences.theme, listOf("dark" to "Escuro", "light" to "Claro", "system" to "Sistema"), { v -> prefs { it.copy(theme = v) } }) }
+                item { Choice("Tela inicial", ledger.preferences.startScreen, listOf("history" to "Histórico", "reports" to "Relatórios"), { v -> prefs { it.copy(startScreen = v) } }) }
+                item { Toggle("Ocultar valores", ledger.preferences.hideAmounts, { v -> prefs { it.copy(hideAmounts = v) } }) }
+                item { Toggle("Mais recentes primeiro", ledger.preferences.newestFirst, { v -> prefs { it.copy(newestFirst = v) } }) }
+                item { Toggle("Exibir estabelecimento", ledger.preferences.showMerchant, { v -> prefs { it.copy(showMerchant = v) } }) }
+                item { Toggle("Exibir pagamento", ledger.preferences.showPayment, { v -> prefs { it.copy(showPayment = v) } }) }
+                item { Toggle("Exibir motorista", ledger.preferences.showDriver, { v -> prefs { it.copy(showDriver = v) } }) }
+                item { Toggle("Exibir horário", ledger.preferences.showTime, { v -> prefs { it.copy(showTime = v) } }) }
+                item { Text("Moeda: BRL · Formato brasileiro. Unidade de distância configurada por veículo.", style = MaterialTheme.typography.bodySmall) }
+            }
+            "vehicles" -> {
+                item { Button(onClick = { vehicle = null; vehicleForm = true }) { Text("Novo veículo") } }
+                items(ledger.vehicles, key = { it.id }) { v -> ManagementRow(v.name + if (ledger.preferences.selectedVehicleId == v.id) " · ativo na navegação" else "", v.archived, { vehicle = v; vehicleForm = true }, { vm.update { Automotive.archiveVehicle(it, v.id, !v.archived) } }) }
+            }
+            "drivers" -> {
+                item { Button(onClick = { driver = null; driverForm = true }) { Text("Novo motorista") } }
+                item { Choice("Motorista padrão", ledger.preferences.defaultDriverId ?: "", listOf("" to "Nenhum") + ledger.drivers.filter { !it.archived }.map { it.id to it.name }, { id -> prefs { it.copy(defaultDriverId = id.takeIf(String::isNotBlank)) } }) }
+                items(ledger.drivers, key = { it.id }) { d -> ManagementRow(d.name, d.archived, { driver = d; driverForm = true }, { vm.update { l -> l.copy(drivers = l.drivers.map { if (it.id == d.id) it.copy(archived = !it.archived) else it }, preferences = if (l.preferences.defaultDriverId == d.id && !d.archived) l.preferences.copy(defaultDriverId = null) else l.preferences) } }) }
+            }
+            "fuels" -> {
+                item { Button(onClick = { fuel = null; fuelForm = true }) { Text("Novo combustível") } }
+                items(ledger.fuels, key = { it.id }) { f -> ManagementRow("${f.name} · ${f.unit.symbol}", f.archived, { fuel = f; fuelForm = true }, { vm.update { l -> l.copy(fuels = l.fuels.map { if (it.id == f.id) it.copy(archived = !it.archived) else it }) } }) }
+            }
+            "stations", "merchants" -> {
+                item { Button(onClick = { merchant = null; merchantForm = true }) { Text(if (page == "stations") "Novo posto" else "Novo estabelecimento") } }
+                items(ledger.merchants.filter { page != "stations" || it.kind == MerchantKind.STATION }, key = { it.id }) { m -> ManagementRow(m.name + m.address.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), m.archived, { merchant = m; merchantForm = true }, { vm.update { l -> l.copy(merchants = l.merchants.map { if (it.id == m.id) it.copy(archived = !it.archived) else it }) } }) }
+            }
+            "services", "reasons" -> {
+                item { Button(onClick = { namedId = null; namedValue = ""; namedForm = true }) { Text(if (page == "services") "Novo tipo de serviço" else "Novo motivo") } }
+                if (page == "services") items(ledger.serviceTypes, key = { it.id }) { t -> ManagementRow(t.name, t.archived, { namedId = t.id; namedValue = t.name; namedForm = true }, { vm.update { l -> l.copy(serviceTypes = l.serviceTypes.map { if (it.id == t.id) it.copy(archived = !it.archived) else it }) } }) }
+                else items(ledger.reasons, key = { it.id }) { r -> ManagementRow(r.name, r.archived, { namedId = r.id; namedValue = r.name; namedForm = true }, { vm.update { l -> l.copy(reasons = l.reasons.map { if (it.id == r.id) it.copy(archived = !it.archived) else it }) } }) }
+            }
+            "payments" -> {
+                item { Button(onClick = { payment = null; paymentForm = true }) { Text("Novo pagamento") } }
+                items(ledger.payments, key = { it.id }) { p -> ManagementRow(p.label, p.archived, { payment = p; paymentForm = true }, { vm.update { l -> l.copy(payments = l.payments.map { if (it.id == p.id) it.copy(archived = !it.archived) else it }) } }, p) }
+            }
+            "categories" -> {
+                item { Button(onClick = { category = null; categoryForm = true }) { Text("Nova categoria") } }
+                items(ledger.categories, key = { it.id }) { c -> ManagementRow("${c.space.label()} · ${c.name}", c.archived, { category = c; categoryForm = true }, { vm.update { l -> l.copy(categories = l.categories.map { if (it.id == c.id) it.copy(archived = !it.archived) else it }) } }) }
+            }
+            "data" -> {
+                item { Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exportar backup JSON Keevo") } }
+                item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup JSON Keevo") } }
+                item { OutlinedButton(onClick = onDrivvo, modifier = Modifier.fillMaxWidth()) { Text("Importar CSV do Drivvo") } }
+                item { OutlinedButton(onClick = onDrivvoJson, modifier = Modifier.fillMaxWidth()) { Text("Importar JSON do Drivvo") } }
+                item { TextButton(onClick = vm::previewRecovery) { Text("Recuperar estado anterior à restauração") } }
+                item { Text("Arquivos são processados neste aparelho. Não há conta, telemetria ou internet. Backups não são criptografados pelo Keevo. Exportação CSV ainda não disponível.", style = MaterialTheme.typography.bodySmall) }
+            }
+            "reminders" -> {
+                item { Text("Avisos opcionais são ativados na aba Lembretes. A antecedência não projeta o hodômetro.") }
+                item { var days by remember(ledger.preferences.reminderLeadDays) { mutableStateOf(ledger.preferences.reminderLeadDays.toString()) }; TextEntry(days, { days = it.filter(Char::isDigit).take(4) }, "Antecedência (dias)"); TextButton(onClick = { days.toIntOrNull()?.takeIf { it in 0..3650 }?.let { value -> prefs { it.copy(reminderLeadDays = value) } } }) { Text("Salvar antecedência por dias") } }
+                item { var distance by remember(ledger.preferences.reminderLeadDistance) { mutableStateOf(ledger.preferences.reminderLeadDistance) }; DecimalEntry(distance, { distance = it }, "Antecedência de distância (unidade do veículo)"); TextButton(onClick = { if (runCatching { distance.replace(',', '.').toBigDecimal() >= java.math.BigDecimal.ZERO }.getOrDefault(false)) prefs { it.copy(reminderLeadDistance = distance.replace(',', '.')) } }) { Text("Salvar antecedência por distância") } }
+            }
+            "about" -> { item { Text("Keevo ${app.keevo.BuildConfig.VERSION_NAME} · GPL-3.0-only") }; item { Text("github.com/gabrielbr1802gcc/Keevo") }; item { Text("Despesas pessoais e manutenção, offline e sem anúncios.") } }
+        }
     }
-    if (paymentOpen) PaymentEditor(editingPayment, { paymentOpen = false }) { saved -> vm.update("Pagamento salvo.") { it.copy(payments = it.payments.filterNot { p -> p.id == saved.id } + saved) }; paymentOpen = false }
-    if (vehicleOpen) NameEditor(if (editingVehicle == null) "Novo veículo" else "Editar veículo", editingVehicle?.name ?: "", { vehicleOpen = false }) { name -> val vehicle = editingVehicle?.copy(name = name, updatedAt = now()) ?: Vehicle(name = name); vm.update("Veículo salvo.") { it.copy(vehicles = it.vehicles.filterNot { v -> v.id == vehicle.id } + vehicle) }; vehicleOpen = false }
-    if (categoryOpen) CategoryEditor(editingCategory, { categoryOpen = false }) { category -> vm.update("Categoria salva.") { it.copy(categories = it.categories.filterNot { c -> c.id == category.id } + category) }; categoryOpen = false }
-    editingMerchant?.let { merchant -> NameEditor("Renomear estabelecimento", merchant.name, { editingMerchant = null }) { name -> vm.update("Estabelecimento atualizado.") { l -> require(l.merchants.none { it.id != merchant.id && it.name.equals(name, true) }) { "Já existe um estabelecimento com esse nome." }; l.copy(merchants = l.merchants.map { if (it.id == merchant.id) it.copy(name = name, updatedAt = now()) else it }) }; editingMerchant = null } }
+    if (vehicleForm) VehicleEditor(ledger, vehicle, { vehicleForm = false }) { saved -> vm.saveVehicle(saved); vehicleForm = false }
+    if (driverForm) DriverEditor(driver, { driverForm = false }) { saved -> vm.update { it.copy(drivers = it.drivers.filterNot { d -> d.id == saved.id } + saved) }; driverForm = false }
+    if (fuelForm) FuelEditor(fuel, { fuelForm = false }) { saved -> vm.update { it.copy(fuels = it.fuels.filterNot { f -> f.id == saved.id } + saved) }; fuelForm = false }
+    if (merchantForm) MerchantEditor(merchant, if (page == "stations") MerchantKind.STATION else MerchantKind.GENERAL, { merchantForm = false }) { saved -> vm.update { it.copy(merchants = it.merchants.filterNot { m -> m.id == saved.id } + saved) }; merchantForm = false }
+    if (paymentForm) PaymentEditor(payment, { paymentForm = false }) { saved -> vm.update { it.copy(payments = it.payments.filterNot { p -> p.id == saved.id } + saved) }; paymentForm = false }
+    if (categoryForm) CategoryEditor(category, { categoryForm = false }) { saved -> vm.update { it.copy(categories = it.categories.filterNot { c -> c.id == saved.id } + saved) }; categoryForm = false }
+    if (namedForm) NameEditor(if (page == "services") "Tipo de serviço" else "Motivo", namedValue, { namedForm = false }) { name ->
+        vm.update { l -> if (page == "services") { val existing = l.serviceTypes.find { it.id == namedId }; l.copy(serviceTypes = l.serviceTypes.filterNot { it.id == namedId } + (existing?.copy(name = name) ?: ServiceType(name = name))) }
+            else { val existing = l.reasons.find { it.id == namedId }; l.copy(reasons = l.reasons.filterNot { it.id == namedId } + (existing?.copy(name = name) ?: Reason(name = name))) } }; namedForm = false
+    }
 }
 
 @Composable private fun ManagementRow(name: String, archived: Boolean, onEdit: () -> Unit, onArchive: () -> Unit, payment: PaymentMethod? = null) {

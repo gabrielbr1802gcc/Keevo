@@ -18,8 +18,13 @@ const val MAX_CENTS = 999_999_999_999L
 @Serializable data class PaymentMethod(val id: String = newId(), val type: PaymentType, val name: String, val color: Long = 0xFFB8B2FF, val lastFour: String = "", val archived: Boolean = false, val updatedAt: String = now()) {
     val label: String get() = if (type == PaymentType.CARD) "$name • $lastFour" else name
 }
-@Serializable data class Vehicle(val id: String = newId(), val name: String, val archived: Boolean = false, val updatedAt: String = now())
-@Serializable data class Merchant(val id: String = newId(), val name: String, val updatedAt: String = now())
+@Serializable data class Vehicle(val id: String = newId(), val name: String, val archived: Boolean = false, val updatedAt: String = now(),
+    val type: VehicleType = VehicleType.UNSPECIFIED, val brand: String = "", val model: String = "", val manufactureYear: Int? = null, val modelYear: Int? = null,
+    val propulsion: Propulsion = Propulsion.UNSPECIFIED, val fuelIds: Set<String> = emptySet(), val tankCapacity: String? = null, val additionalTanks: List<String> = emptyList(),
+    val distanceUnit: DistanceUnit = DistanceUnit.KM, val initialOdometer: String? = null, val plate: String = "", val vin: String = "", val renavam: String = "",
+    val acquisitionCents: Long? = null, val saleCents: Long? = null, val acquisitionDate: String? = null, val saleDate: String? = null, val note: String = "", val speedLimit: Int? = null)
+@Serializable data class Merchant(val id: String = newId(), val name: String, val updatedAt: String = now(), val kind: MerchantKind = MerchantKind.GENERAL,
+    val address: String = "", val latitude: Double? = null, val longitude: Double? = null, val origin: String = "manual", val sourceId: String? = null, val archived: Boolean = false)
 @Serializable data class Expense(
     val id: String = newId(), val space: Space, val categoryId: String,
     val amountCents: Long, val currency: String = "BRL", val occurredAt: String = now(),
@@ -31,13 +36,16 @@ const val MAX_CENTS = 999_999_999_999L
     val createdAt: String = now(), val updatedAt: String = now(),
     val entryKind: EntryKind? = null, val unitPrice: String? = null,
     val missedPrevious: Boolean = false,
-    val importKey: String? = null
+    val importKey: String? = null, val driverId: String? = null, val fuelId: String? = null, val fuelUnit: FuelUnit = FuelUnit.LITER,
+    val distanceUnit: DistanceUnit = DistanceUnit.KM, val serviceItems: List<ServiceItem> = emptyList(), val discountCents: Long = 0, val reasonId: String? = null,
+    val externalSource: ExternalSource? = null, val timeKnown: Boolean = true
 )
 @Serializable data class Preferences(
     val theme: String = "dark", val startScreen: String = "history", val defaultSpace: Space = Space.HOME,
     val hideAmounts: Boolean = false, val showMerchant: Boolean = true, val showPayment: Boolean = true,
     val showTime: Boolean = true, val newestFirst: Boolean = true,
-    val selectedVehicleId: String? = null, val notificationsEnabled: Boolean = false
+    val selectedVehicleId: String? = null, val notificationsEnabled: Boolean = false, val defaultDriverId: String? = null,
+    val showDriver: Boolean = false, val reminderLeadDays: Int = 0, val reminderLeadDistance: String = "0"
 )
 @Serializable data class Filters(
     val space: Space? = Space.HOME, val from: String = "", val until: String = "",
@@ -50,7 +58,8 @@ const val MAX_CENTS = 999_999_999_999L
     val vehicles: List<Vehicle> = emptyList(), val merchants: List<Merchant> = emptyList(),
     val expenses: List<Expense> = emptyList(), val preferences: Preferences = Preferences(),
     val filters: Filters = Filters(), val presets: List<ReportPreset> = emptyList(),
-    val reminders: List<Reminder> = emptyList()
+    val reminders: List<Reminder> = emptyList(), val drivers: List<Driver> = emptyList(), val fuels: List<Fuel> = defaultFuels(),
+    val serviceTypes: List<ServiceType> = defaultServices(), val reasons: List<Reason> = emptyList(), val vehicleMappings: List<VehicleMapping> = emptyList()
 )
 
 fun initialLedger(): Ledger {
@@ -74,6 +83,7 @@ object Money {
         require(value in 1..MAX_CENTS) { "Informe um valor positivo dentro do limite." }
         return value
     }
+    fun parseNonNegative(text: String): Long = if (text.trim().matches(Regex("0+([,.]0{1,2})?"))) 0L else parse(text)
     fun input(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString().replace('.', ',')
     fun format(cents: Long): String = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")).format(BigDecimal.valueOf(cents, 2))
     fun sum(expenses: List<Expense>): Long = expenses.fold(0L) { total, e -> Math.addExact(total, e.amountCents) }
@@ -83,7 +93,8 @@ object Money {
 }
 
 object Reports {
-    fun select(ledger: Ledger, filters: Filters, zone: ZoneId = ZoneId.systemDefault()): List<Expense> {
+    fun select(ledger: Ledger, requestedFilters: Filters, zone: ZoneId = ZoneId.systemDefault()): List<Expense> {
+        val filters = Automotive.effectiveFilters(ledger, requestedFilters)
         val start = filters.from.takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it).atStartOfDay(zone).toInstant() }
         val end = filters.until.takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it).plusDays(1).atStartOfDay(zone).toInstant() }
         require(start == null || end == null || start < end) { "O início deve ser anterior ao fim do período." }

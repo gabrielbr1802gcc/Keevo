@@ -71,4 +71,13 @@ class DrivvoCsvTest {
         val repeated = DrivvoCsv.preview(first.ledger, document, options())
         assertEquals(0, repeated.added); assertEquals(2, repeated.duplicates)
     }
+    @Test fun `CSV flags a matching JSON import and requires explicit inclusion`() {
+        val csv = "Abastecimentos\nData;Valor total;Litros;Hodômetro\n01/11/2026;100;20;1000"
+        val first = DrivvoCsv.preview(ledger(), DrivvoCsv.read(csv), options()).ledger
+        val imported = first.expenses.single().copy(id = "json-example", importKey = null, externalSource = ExternalSource(kind = "fuel", recordId = "synthetic", vehicleId = "synthetic", fingerprint = "a".repeat(64)))
+        val base = first.copy(expenses = listOf(imported))
+        val preview = DrivvoCsv.preview(base, DrivvoCsv.read(csv), options())
+        assertEquals(1, preview.possibleJsonDuplicates); assertEquals(0, preview.added)
+        assertEquals(1, DrivvoCsv.preview(base, DrivvoCsv.read(csv), options().copy(includePossibleJsonDuplicates = true)).added)
+    }
 }

@@ -24,6 +24,8 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     val message = _message.asStateFlow()
     private val _pending = MutableStateFlow<Ledger?>(null)
     val pending = _pending.asStateFlow()
+    private val _drivvoJson = MutableStateFlow<DrivvoJsonDocument?>(null)
+    val drivvoJson = _drivvoJson.asStateFlow()
     private val _csv = MutableStateFlow<CsvDocument?>(null)
     val csv = _csv.asStateFlow()
     private val _busy = MutableStateFlow(false)
@@ -38,22 +40,28 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             operations.withLock {
                 _busy.value = true
-                try { action() } catch (e: Exception) { _message.value = e.message?.take(220) ?: "Não foi possível concluir a operação." }
+                try { action() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; _message.value = e.message?.take(220) ?: "Não foi possível concluir a operação." }
                 finally { _busy.value = false }
             }
         }
     }
-    fun load() = operation { try { _ledger.value = store.load(); _loadError.value = false } catch (_: Exception) { _loadError.value = true; notify("Não foi possível abrir os dados. Eles foram preservados. Tente novamente ou restaure um backup.") } }
-    private fun schedule(ledger: Ledger) { ReminderScheduler.refresh(getApplication(), ledger.preferences.notificationsEnabled) }
+    fun load() = operation { try { val loaded = store.load(); _ledger.value = if (loaded.preferences.selectedVehicleId == null && loaded.vehicles.any { !it.archived }) store.update { it.copy(preferences = it.preferences.copy(selectedVehicleId = it.vehicles.first { v -> !v.archived }.id)) } else loaded; _loadError.value = false } catch (_: Exception) { _loadError.value = true; notify("Não foi possível abrir os dados. Eles foram preservados. Tente novamente ou restaure um backup.") } }
+    private fun schedule(ledger: Ledger) {
+        runCatching { ReminderScheduler.refresh(getApplication(), ledger.preferences.notificationsEnabled) }
+            .onFailure { if (ledger.preferences.notificationsEnabled) notify("Dados salvos. Não foi possível programar os avisos neste momento.") }
+    }
     fun update(success: String? = null, transform: (Ledger) -> Ledger) = operation { _ledger.value = store.update(transform); schedule(_ledger.value!!); success?.let(::notify) }
     fun saveExpense(expense: Expense, merchantName: String, onSaved: () -> Unit = {}) = operation {
         _ledger.value = store.update { ledger ->
             val normalized = merchantName.trim().replace(Regex("\\s+"), " ")
-            val merchant = if (normalized.isEmpty()) null else ledger.merchants.find { it.name.equals(normalized, ignoreCase = true) } ?: Merchant(name = normalized)
+            val merchant = if (normalized.isEmpty()) null else expense.merchantId?.let { id -> ledger.merchants.find { it.id == id && it.name == normalized } }
+                ?: Automotive.findMerchant(ledger, normalized, expense.place, expense.latitude, expense.longitude)
+                ?: Merchant(name = normalized, address = expense.place, latitude = expense.latitude, longitude = expense.longitude, kind = if (expense.entryKind == EntryKind.FUEL) MerchantKind.STATION else MerchantKind.GENERAL)
             val saved = expense.copy(merchantId = merchant?.id, updatedAt = now())
             val changed = ledger.copy(merchants = if (merchant != null && ledger.merchants.none { it.id == merchant.id }) ledger.merchants + merchant else ledger.merchants,
                 expenses = ledger.expenses.filterNot { it.id == saved.id } + saved,
-                preferences = ledger.preferences.copy(selectedVehicleId = saved.vehicleId ?: ledger.preferences.selectedVehicleId))
+                filters = if (ledger.filters.space != saved.space) Filters(space = saved.space, vehicleIds = saved.vehicleId?.let { setOf(it) } ?: emptySet()) else ledger.filters.copy(vehicleIds = if (saved.space == Space.CAR) setOfNotNull(saved.vehicleId) else emptySet()),
+                preferences = ledger.preferences.copy(defaultSpace = saved.space, selectedVehicleId = saved.vehicleId?.takeIf { id -> ledger.vehicles.any { it.id == id && !it.archived } } ?: ledger.preferences.selectedVehicleId))
             saved.vehicleId?.let { changed.withTireReminder(it) } ?: changed
         }
         schedule(_ledger.value!!)
@@ -116,7 +124,7 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
             var count = 0
             _ledger.value = store.update { current ->
                 val result = DrivvoCsv.preview(current, document, options)
-                require(result.issues.isEmpty() || options.skipInvalid) { "Há linhas com problemas. Revise a prévia ou escolha importar apenas as válidas." }
+                require((result.issues.isEmpty() && (result.possibleJsonDuplicates == 0 || options.includePossibleJsonDuplicates)) || options.skipInvalid) { "Há linhas com problemas. Revise a prévia ou escolha importar apenas as válidas." }
                 count = result.added
                 result.ledger.withTireReminder(options.vehicleId)
             }
@@ -125,4 +133,33 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
             notify("Importação concluída: $count lançamentos adicionados.")
         }
     }
+    fun selectVehicle(id: String) = update { Automotive.selectVehicle(it, id) }
+    fun saveVehicle(vehicle: Vehicle) = update("Veículo salvo.") { ledger ->
+        val changed = ledger.copy(vehicles = ledger.vehicles.filterNot { it.id == vehicle.id } + vehicle)
+        if (changed.preferences.selectedVehicleId == null && !vehicle.archived) Automotive.selectVehicle(changed, vehicle.id) else changed
+    }
+    fun readDrivvoJson(uris: List<Uri>) = operation {
+        var combined: DrivvoJsonDocument? = null
+        for (uri in uris) {
+            val bytes = readBytes(uri)
+            val document = withContext(Dispatchers.Default) { DrivvoJson.read(bytes.toString(Charsets.UTF_8)) }
+            combined = combined?.plus(document) ?: document
+        }
+        _drivvoJson.value = combined
+    }
+    fun cancelDrivvoJson() { _drivvoJson.value = null }
+    fun importDrivvoJson(options: DrivvoJsonOptions) {
+        val document = _drivvoJson.value ?: return
+        operation {
+            var added = 0
+            _ledger.value = store.update { latest ->
+                val result = DrivvoJson.preview(latest, document, options)
+                require(options.skipInvalid || (result.issues.isEmpty() && result.conflicts == 0 && (result.possibleCsvDuplicates == 0 || options.includePossibleCsvDuplicates))) { "Revise os problemas e conflitos ou escolha explicitamente importar apenas os registros válidos." }
+                added = result.added
+                result.ledger
+            }
+            _drivvoJson.value = null; schedule(_ledger.value!!); notify("JSON importado: $added registros adicionados.")
+        }
+    }
+    override fun onCleared() { store.close(); super.onCleared() }
 }

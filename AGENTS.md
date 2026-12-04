@@ -53,3 +53,19 @@ Médias são calculadas em intervalos fechados entre dois tanques completos, som
 O usuário rejeitou marcações sobre pneus no abastecimento. Manter apenas lembrete ocasional de calibragem (30 dias por padrão, editável/desativável). Avisos de lembretes são opt-in e genéricos na tela bloqueada.
 
 Importação CSV nunca substitui o banco: prévia, revisão de formato/colunas/unidades, confirmação e acréscimo transacional. Não inferir pagamento ausente como dinheiro/cartão. Arquivos pessoais nunca entram no Git. Migração do JSON 1 para 2 preserva registros e IDs; backups 2 não são destinados ao app antigo.
+
+## Evolução automotiva aprovada (0.3.0)
+
+Estas regras substituem decisões incompatíveis das versões anteriores:
+
+- Cadastro/edição/arquivamento de veículos e motoristas exclusivamente em Configurações. Formulários e importadores apenas selecionam existentes ou encaminham à gestão, preservando rascunhos quando possível.
+- Veículo ativo persistente delimita histórico, relatórios, lembretes e novos formulários; múltiplos veículos só por escolha explícita. Não inventar atributos de veículos antigos.
+- Catálogos editáveis de combustíveis/unidades, procedimentos, motivos e estabelecimentos. Nunca misturar unidades/combustíveis incompatíveis nas médias.
+- Manutenção com múltiplos procedimentos é um único evento financeiro. Soma dos itens deve bater com o total; relatórios por procedimento distribuem esse total sem duplicação.
+- Histórico automotivo compacto por mês com timeline e indicadores de domínio compartilhados. Métricas desconhecidas ficam ausentes; nada de estimativas de autonomia ou hodômetro.
+- Importação JSON do Drivvo exclusivamente por arquivos locais, distinta do backup Keevo: mapeamento de veículos existentes, prévia, conflitos/duplicatas, origem estável e confirmação transacional. Nenhum login/API/scraping.
+- References/ (incluindo refs/, PDFs, ZIPs, esquema e JSONs reais) é privado, ignorado e nunca incluído em artefatos. Não modificar originais nem imprimir registros pessoais em logs, testes ou documentação.
+- Preservar os dados dos schemas 1/2, IDs, filtros, preferências, lembretes, app.keevo e assinatura. Expansão do JSON não exige alterar a tabela Room sem mudança física.
+- Manter README em inglês e UI em português. A publicação 0.3.0 foi autorizada pelo usuário, condicionada à revisão de privacidade do código e do APK. Novas publicações continuam dependentes de autorização.
+
+Os JSONs reais em References/ são exclusivamente materiais privados de estudo semântico. Não importar esses arquivos no banco de desenvolvimento nem produzir fixtures/snapshots com seus valores. Validação temporária pode ocorrer em memória, fora do repositório, com saída agregada.

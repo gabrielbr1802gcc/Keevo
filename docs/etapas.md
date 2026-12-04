@@ -45,3 +45,9 @@ Etapas 1 a 4 implementadas e verificadas por testes JVM/Android simulados. A eta
 ## Progresso da versão 0.2.0
 
 Revisão de navegação (Carro/Despesas e + central), formulários por tipo, cálculo automático de abastecimento, médias por tanques completos, lembretes e importação CSV do Drivvo. Compatibilidade do banco e backup da 0.1.0 validada com fixtures sintéticas. README convertido para inglês por pedido do usuário. Conferir resultados finais e limitações em estado.md. Exportação CSV, sincronização e recursos posteriores seguem no plano.
+
+## Evolução automotiva 0.3.0
+
+A: modelos/catálogos/migração lógica 3, mantendo Room 1. B: gestão centralizada, subpáginas e veículo ativo persistente. C: timeline mensal, serviços com itens, formulário e animação do hub. D: JSON local com mapeamento/prévia/conflitos, preservando CSV. E: testes, lint/build local e revisão privada. Resultados reais e limites em estado.md.
+
+Não incrementar versão, commitar referências, fazer push ou publicar antecipadamente. Conferir o importador contra os JSONs pessoais quando disponibilizados; testar em aparelho antes de distribuir como 0.3.0.

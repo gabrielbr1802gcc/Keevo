@@ -1,42 +1,48 @@
-# Estado da versão 0.2.0
+# Estado da versão 0.3.0
 
 ## Entrega
 
-- Navegação Carro/Despesas no seletor central superior; Casa é um tipo dentro de Despesas. IDs e enum HOME continuam compatíveis com o banco antigo.
-- Barra inferior flutuante arredondada, + central grande e acessos a histórico, relatórios, lembretes e ajustes. Barras de gráficos arredondadas com animação e gradiente.
-- Hub de lançamentos com Casa, Abastecimento, Serviços, Alimentação, Outras e Lembrete; abas por tipo e detalhes opcionais recolhidos.
-- Abastecimento com veículo/data/hora discretos e editáveis, seleção de combustível, hodômetro, preço/L + litros + total na mesma linha. Os dois últimos campos editados calculam o terceiro; fallback para fontes ampliadas/telas estreitas.
-- Tanque completo/parcial obrigatório no abastecimento. Médias full-to-full, somando parciais intermediários e reiniciando quando falta leitura/abastecimento ou há regressão do hodômetro. km/dia histórico dos intervalos válidos, sem estimativa de autonomia.
-- Importador CSV do Drivvo em Ajustes, com seleção de veículo/pagamento, prévia, associação de colunas, formato numérico/data e confirmação. Acrescenta dados transacionalmente, preservando o banco atual. Reimportação usa fingerprints e ocorrências para evitar duplicação sem apagar compras legítimas iguais no mesmo export.
-- Lembretes por data/quilometragem e avisos locais opcionais. Lembrete mensal de calibragem editável, adiável e desativável; nenhuma marcação de pneus nos abastecimentos. Notificações genéricas, sem repetir o mesmo vencimento, abrem a lista de lembretes sem esconder itens pelo contexto anterior.
-- JSON schema 2 com migração de backups e registros da 0.1.0, preferências e lembretes. Room schema 1 preservado, sem reset ou reinstalação.
-- README em inglês; interface em português. Pacote app.keevo e chave original preservados; versionCode 2.
+A base existente foi preservada. Versão 0.3.0, versionCode 3. Publicação autorizada pelo usuário após revisão de privacidade do código e do APK.
+
+- Contexto Carro com veículo ativo persistente, card superior compacto, seletor e isolamento de histórico, relatórios, formulários e lembretes. Seleção explícita de múltiplos veículos continua disponível nos filtros.
+- Configurações agrupadas em subpáginas. Cadastro e edição de veículos e motoristas exclusivamente nessa área; formulários e importadores apenas selecionam cadastros existentes ou encaminham ao gerenciamento, mantendo o fluxo aberto.
+- Veículos com identificação, características técnicas, documentação opcional, dados financeiros e observações em seções recolhidas. Migrações não inferem marca, modelo, ano ou tipo. Arquivamento preserva vínculos históricos.
+- Catálogos editáveis de motoristas, combustíveis, estabelecimentos, procedimentos e motivos. Filiais não são unificadas apenas pelo nome. Unidades incompatíveis não participam dos mesmos cálculos.
+- Histórico automotivo mensal compacto com timeline, detalhes expansíveis, lembretes e indicadores compartilhados com os relatórios. Dados desconhecidos são omitidos; médias usam intervalos elegíveis entre tanques completos, incluindo parciais intermediários.
+- Abastecimento com último hodômetro conhecido, combustível, cálculo decimal dos três campos, seleção inequívoca de tanque completo/parcial, posto acessível e opções secundárias recolhidas. Nenhuma pergunta sobre pneus foi adicionada.
+- Serviços com múltiplos procedimentos e valores individuais dentro de um único evento financeiro. Relatórios por procedimento distribuem o mesmo total, sem dupla contagem.
+- Hub original preservado com transição breve de fade, escala e deslocamento, respeitando animações desativadas.
+- Importação local de JSON Drivvo, separada ou conjunta, com mapeamento de veículos existentes, prévia, confirmação, limitações explícitas, identidade de origem e reimportação idempotente. CSV preservado, com candidatos conservadores a duplicidade entre formatos e inclusão dependente de escolha explícita.
+
+## Persistência e arquitetura
+
+Backup lógico schema 3, com leitura dos schemas 1 e 2. Room permanece no schema físico 1: o documento Ledger é validado e gravado em transação. IDs, registros antigos, preferências, filtros e lembretes são preservados, sem migração destrutiva. Valores monetários usam unidades mínimas inteiras e conversões BigDecimal.
+
+O importador externo está no core, independente dos componentes Compose. Alterações posteriores na origem geram conflito, sem sobrescrever edições locais. Metadados de origem distinguem volume fornecido de volume derivado. Datas históricas são preservadas; horário ausente não é apresentado como conhecido. Falha de agendamento de avisos não impede a conclusão de um lançamento já salvo.
+
+Arquivos principais: `AutomotiveModel.kt`, `Model.kt`, `VehicleTools.kt`, `Backup.kt`, `DrivvoJson.kt`, `DrivvoCsv.kt`, `KeevoViewModel.kt`, `AutomotiveEditors.kt`, `SettingsScreen.kt`, `VehicleHeader.kt`, `AutomotiveHistory.kt`, `ExpenseEditor.kt`, `DrivvoJsonImportScreen.kt` e `EntryHub.kt`.
 
 ## Verificação
 
-Com JDK 17, Gradle 8.11.1 e SDK Android 35:
+Suíte com 80 testes aprovados: 58 de core e 22 Android/Robolectric, sem falhas. Lint aprovado com zero erros e 13 avisos; assembleRelease concluído. Assinatura do APK validada e comparada com a distribuição 0.2.0: mesmo certificado. Inclui migrações, backup, arquivamento, seleção persistente, isolamento de veículos, cálculos, múltiplos procedimentos, importações, deduplicação, integridade financeira, reabertura SQLite, navegação e formulários Compose. Fixtures versionadas são sintéticas. Revisão de interface por renderização Robolectric inclui tela estreita, fonte ampliada e temas claro/escuro.
+
+Comando de validação, usando JDK 17 e dependências locais:
 
 ```sh
-cd android
-./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon
+JAVA_HOME=/home/codexbox/.local/share/appf-android/jdk17 \
+GRADLE_USER_HOME=/tmp/keevo-gradle \
+./android/gradlew -p android :core:test :app:testDebugUnitTest \
+  :app:lintDebug :app:assembleRelease --offline --no-daemon --continue
 ```
 
-53 testes passaram: 37 de domínio/CSV/médias/JSON, 6 de SQLite/migração/recuperação, 7 de interface, 2 de notificações e 1 da MainActivity. A análise Android passou sem erros; avisos de versões mais recentes de dependências e recomendações de estilo não impedem o build. A suíte cobre dinheiro/relatórios/JSON, migração de um banco 0.1.0 preenchido, persistência e recuperação, CSV PT/EN com seções/aspas/multilinha/decimais/datas/unidades inválidas/reimportação, cálculos de combustível e intervalos, lembretes, notificações sem repetição e fluxos Compose com fonte ampliada. Fixtures são inteiramente fictícias. Capturas de telas foram renderizadas nos testes para revisar navegação e formulário de abastecimento.
+Os arquivos pessoais fornecidos em References foram examinados exclusivamente para semântica e validados em memória com o importador real, inclusive reimportação, sem gravar seu conteúdo no banco do aplicativo, fixtures ou documentação. Não constituem validação de instalação ou uso em aparelho físico.
 
-A validação Android é feita com Robolectric. Não há celular ou emulador conectado; instalação e atualização reais, GPS, seletores de arquivos e entrega de avisos sob restrições do fabricante precisam de conferência em aparelho. A assinatura da release é comparada com a 0.1.0 e seu checksum acompanha o APK.
+## Privacidade e limites
 
-## Limitações
+`References/` permanece ignorado e sem arquivos rastreados; seus originais não foram modificados. Nenhum dado pessoal foi incorporado ao código ou APK. O aplicativo continua sem permissão de internet, analytics, conta ou backend. Licença GPL-3.0-only, pacote app.keevo e estratégia de assinatura preservados. Backups continuam sem criptografia adicional: devem ser guardados pelo usuário em local protegido.
 
-O importador foi validado com CSVs sintéticos representando cabeçalhos PT/EN, não com o arquivo pessoal do usuário. Formatos ainda não reconhecidos são recusados antes de gravar; associação manual de colunas está disponível nas tabelas reconhecidas. Datas sem fuso usam o fuso do celular; sem hora, meia-noite. km/L/BRL apenas, sem conversão de unidades/moedas. Receitas, recargas elétricas, múltiplos combustíveis, serviços sem custo e outras estruturas não suportadas são rejeitados/relatados. Importar só linhas válidas exige escolha explícita. Exportação alterada na origem não é reconciliada automaticamente com registros anteriores.
+Combustíveis não líquidos existem no catálogo, mas abastecimentos nessas unidades, recargas elétricas, múltiplos combustíveis, eventos integralmente gratuitos, anexos e parcelamentos complexos não são processados como abastecimentos convencionais. A prévia explica os casos recusados; importar apenas os válidos exige consentimento. Volume ausente só pode ser derivado em casos simples elegíveis, mediante opção explícita. Não há resolução automática de conflitos de origem nem fusão automática de candidatos CSV/JSON.
 
-Lembretes não são alarmes em horário exato. WorkManager verifica aproximadamente a cada 24 horas e após alterações quando os avisos estão ativados; Android/OEM pode adiar a execução. Quilometragem depende da última leitura registrada. Repetições são reagendadas pela ação de lembrar novamente; cada alvo vence e avisa uma única vez. Avisos são desligados por padrão e dependem da permissão do sistema.
+Imagem de veículo, horímetro operacional, sincronização e exportação CSV ficam para etapas futuras. Cadastro em milhas é possível, mas importadores sem unidade inequívoca recusam esse destino. Unidades de veículos com histórico não são reinterpretadas pelo editor. Rascunhos continuam durante o encaminhamento a Configurações; não foi implementada persistência geral de todos os formulários após encerramento do processo.
 
-Não há sincronização, exportação CSV, receitas, estornos/reembolsos, parcelas, faturas, contas recorrentes, anexos ou múltiplos pagamentos/categorias numa mesma despesa. Gráficos são barras por categoria/local/mês/pagamento. Apenas BRL.
-
-O armazenamento continua como documento validado por transação Room, limitado a 20 MB, com relatórios em memória. Tabelas normalizadas e migrações devem preceder grandes históricos e sincronização. Não há criptografia adicional de banco/JSON; backup automático do Android está desativado. WorkManager acrescenta permissões de agendamento/boot e o app solicita notificações opcionalmente; não há permissão de internet.
-
-## Distribuição
-
-[Repositório](https://github.com/gabrielbr1802gcc/Keevo) · [Releases](https://github.com/gabrielbr1802gcc/Keevo/releases).
-
-Licença GPL-3.0-only. Somente APK assinado, checksum e código são públicos. Chave/configuração de assinatura, arquivos CSV pessoais, bancos e backups permanecem fora do Git. Instalar a nova versão por cima da 0.1.0, sem desinstalar; exportar JSON como cópia adicional antes de atualizar.
+Validação manual pendente: instalação/atualização real mantendo dados, seletores de arquivos, GPS, entrega de notificações sob restrições do fabricante e acessibilidade em dispositivos diversos. Não há celular ou emulador conectado. WorkManager não garante horário exato e usa apenas quilometragem efetivamente registrada, sem projeções de autonomia.

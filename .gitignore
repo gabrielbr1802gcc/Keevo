@@ -31,3 +31,7 @@ private/
 
 # Artefatos locais distribuídos nas Releases do GitHub
 /releases/
+
+# Referências privadas do proprietário; nunca versionar ou distribuir
+/References/
+/references/

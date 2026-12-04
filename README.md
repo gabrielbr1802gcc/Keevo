@@ -6,6 +6,21 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
+## Automotive improvements in 0.3.0
+
+Version **0.3.0** extends the existing app with a more complete automotive workflow.
+
+- Persistent active vehicle, compact vehicle header, and vehicle-scoped history, reports, reminders, and entry defaults. Multi-vehicle views require an explicit filter.
+- Vehicle and driver creation/editing/archiving only in **Settings**. Entry and import screens link to centralized management and keep their entry draft mounted underneath.
+- Detailed optional vehicle sections, editable fuel/unit, service, reason, and establishment catalogs; archived references keep their history.
+- Compact monthly automotive timeline and shared, conservative distance/fuel/cost indicators. Maintenance contains internal procedures but remains one financial event.
+- Local Drivvo JSON fuel/service import, combined files, existing-vehicle mapping, preview, stable source identities, conflicts, optional safe volume derivation, and CSV/JSON duplicate candidates. CSV import remains available.
+- A brief animated addition hub, optional drivers and discounts already included in totals, configurable reminder lead times, and JSON backup schema 3 with schemas 1/2 compatibility. The Room table schema stays unchanged.
+
+Private reference materials live outside Git. Screenshots, PDFs, the schema report, and subsequently supplied account-history JSON files were inspected locally. A temporary memory-only semantic checker validated the local JSONs without loading them into the app database or copying records to fixtures, logs, screenshots, documentation, or build assets. Versioned tests contain synthetic data only.
+
+Non-liter refueling/charging, hour meters, vehicle images/attachments, and automatic source-conflict replacement are intentionally not implemented. The catalogs prepare these cases and the UI/import preview reports unsupported operations instead of calculating invalid values. Existing distance units are retained with historical entries.
+
 ## What's included
 
 - Separate **Car** and **Expenses** views, selected from the top bar.
@@ -20,7 +35,7 @@ Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
 ## Install and update
 
-Download `Keevo-0.2.0.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
+Download `Keevo-0.3.0.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
 
 Before changing devices or uninstalling, use **Ajustes → Exportar backup JSON**. To restore, choose **Restaurar backup JSON** and review the confirmation: restoration replaces current data. The state before the last restoration can be recovered from Settings.
 
@@ -57,6 +72,6 @@ Release signing is optional for contributors and uses private local configuratio
 
 ## Next
 
-CSV export, optional synchronization, installments, recurring bills, income, and attachments remain planned. One expense currently has one category and one payment method. Fuel economy requires a consistent sequence with odometer readings; use the missed-refueling option when an entry is missing.
+CSV export, optional synchronization, installments, recurring bills, income, and attachments remain planned. Each financial event has one category and one payment method; maintenance can contain multiple internal procedures whose values sum to its single total. Fuel economy requires a consistent sequence with odometer readings; use the missed-refueling option when an entry is missing.
 
 [Architecture](docs/arquitetura.md) · [Roadmap](docs/etapas.md) · [Verification and limitations](docs/estado.md)
