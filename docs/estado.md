@@ -35,3 +35,7 @@ Filtros usam o fuso atual do dispositivo; data/hora de origem e fuso do lançame
 O banco guarda um documento validado por transação Room, com limite de 20 MB, e relatórios em memória. É uma escolha para o primeiro MVP; tabelas normalizadas, migração e protocolo de conflitos deverão preceder sincronização ou grandes históricos. Nenhuma migração histórica pode ser testada ainda, pois esta é a versão inicial do banco; falhas de abertura não acionam reset automático.
 
 Permissão de localização e seletores de arquivos usam APIs Android, mas precisam de validação adicional em celular real. Os testes simulados não substituem testes de GPS, instalação e atualização em aparelho. Banco, JSON e cópia de recuperação não recebem criptografia adicional do Keevo.
+
+## Publicação
+
+Código publicado em [gabrielbr1802gcc/Keevo](https://github.com/gabrielbr1802gcc/Keevo), com descrição curta e licença GPL-3.0-only. A [release v0.1.0](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.1.0) contém APK release assinado e checksum SHA-256. A chave e sua configuração permanecem apenas em private/, fora do Git. Autoria dos commits usa endereço noreply do GitHub.
