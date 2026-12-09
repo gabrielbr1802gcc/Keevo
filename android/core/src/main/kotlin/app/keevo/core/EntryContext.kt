@@ -28,16 +28,13 @@ object EntryContext {
         return RefuelingDefaults(fuel, driver, ledger.merchants.find { it.id == last?.merchantId && !it.archived })
     }
     fun merchants(ledger: Ledger, stationsOnly: Boolean, query: String = ""): List<Merchant> {
-        val uses = ledger.expenses.filter { !stationsOnly || kindOf(ledger, it) == EntryKind.FUEL }
-        val recent = uses.filter { it.merchantId != null }.groupBy { it.merchantId!! }.mapValues { (_, rows) -> rows.maxOf { OffsetDateTime.parse(it.occurredAt).toInstant() } }
-        val search = normalized(query)
-        return ledger.merchants.filter { !it.archived && (!stationsOnly || it.kind == MerchantKind.STATION || it.id in recent) && normalized(it.name).contains(search) }
-            .sortedWith(compareByDescending<Merchant> { recent[it.id] }.thenBy { normalized(it.name) }.thenBy { it.id })
+        return if (stationsOnly) MerchantCatalog.select(ledger, EntryKind.FUEL, query) else ledger.merchants.filter { !it.archived && normalized(it.name).contains(normalized(query)) }
     }
+
     fun upsertMerchant(ledger: Ledger, candidate: Merchant): Pair<Ledger, Merchant> {
         val same = ledger.merchants.find { it.id == candidate.id }
             ?: Automotive.findMerchant(ledger, candidate.name, candidate.address, candidate.latitude, candidate.longitude)
-        val saved = if (same != null && same.id != candidate.id) same.copy(archived = false) else candidate
+        val saved = if (same != null && same.id != candidate.id) same.copy(archived = false, sectors = same.sectors + candidate.sectors) else candidate
         return ledger.copy(merchants = ledger.merchants.filterNot { it.id == saved.id } + saved) to saved
     }
 }

@@ -6,6 +6,16 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
+## Current development after 0.3.2
+
+- Sector-aware merchant selection and shared physical identities; separate station management and frequency/sector sections for other places.
+- Optional one-shot location beside the merchant field; expense coordinates never silently overwrite the saved merchant address. Merchant registration owns its address and optional coordinates.
+- A direct “Other expenses” description and responsive amount/payment rows. Historical reasons and discounts remain preserved although reason controls are removed.
+- Lightweight monthly spending bars, distribution percentages, and fuel/service comparison using existing report filters.
+- Backup schema 4 reads schemas 1–3; Room stays at schema 1. New schema 4 backups require this updated build.
+
+The public release remains **0.3.2**. No new release or version increment is part of this development delivery; a separately named signed APK is built for local installation/testing.
+
 ## Improvements in 0.3.2
 
 - Vehicle-specific fuels and editable defaults from the same vehicle's last refueling.

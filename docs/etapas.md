@@ -67,3 +67,12 @@ A 0.3.0 foi publicada após autorização, validação automatizada e revisão d
 - Pagamento opcional preservando marcador e registros Drivvo; desconto histórico sem campo no abastecimento.
 - Períodos Mês/Ano/Total com métricas existentes e presets compatíveis.
 - Validação automatizada e revisão de privacidade antes de commit/push. Publicação 0.3.2 autorizada posteriormente pelo usuário, com APK assinado e checksum.
+
+## Desenvolvimento pós-0.3.2
+
+- Setores opcionais por estabelecimento e inferência por evidência, sem alterar registros financeiros antigos.
+- Seletores contextuais e gestão separada de postos; demais locais por frequência/setores, sem filtros novos.
+- Captura pontual compartilhada com posição da despesa independente do cadastro permanente.
+- Outras direto com descrição; motivo fora da UI; valor/pagamento responsivos.
+- Evolução mensal, proporções e comparação automotiva com seleção financeira única.
+- Backup lógico 4, leitura dos anteriores, Room 1; app permanece 0.3.2/code 5. APK local assinado solicitado. Commit/push autorizados, sem nova release.

@@ -33,7 +33,9 @@ import app.keevo.core.*
     var paymentForm by remember { mutableStateOf(false) }; var payment by remember { mutableStateOf<PaymentMethod?>(null) }
     var categoryForm by remember { mutableStateOf(false) }; var category by remember { mutableStateOf<Category?>(null) }
     var namedForm by remember { mutableStateOf(false) }; var namedId by remember { mutableStateOf<String?>(null) }; var namedValue by remember { mutableStateOf("") }
-    val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "reasons" to "Motivos", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre")
+    val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre")
+    val merchantAssociations = remember(ledger) { MerchantCatalog.associations(ledger) }
+    val merchantSections = remember(ledger) { MerchantCatalog.sections(ledger) }
     fun prefs(transform: (Preferences) -> Preferences) { vm.update { it.copy(preferences = transform(it.preferences)) } }
     fun back() { if (initialPage.isNotEmpty() && onExit != null) onExit() else page = "" }
     BackHandler(enabled = page.isNotEmpty() || onExit != null) { if (page.isEmpty()) onExit?.invoke() else back() }
@@ -42,7 +44,7 @@ import app.keevo.core.*
     }) }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (page.isEmpty()) {
-                val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services", "reasons"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "reminders", "about"))
+                val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "reminders", "about"))
                 groups.forEach { (title, pages) ->
                     item { Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp)) }
                     items(pages) { key -> ListItem(headlineContent = { Text(titles.getValue(key)) }, trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clickable { page = key }) }
@@ -80,12 +82,16 @@ import app.keevo.core.*
                 }
                 "stations", "merchants" -> {
                     item { Button(onClick = { merchant = null; merchantForm = true }) { Text(if (page == "stations") "Novo posto" else "Novo estabelecimento") } }
-                    items(ledger.merchants.filter { page != "stations" || it.kind == MerchantKind.STATION }, key = { it.id }) { m -> ManagementRow(m.name + m.address.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), m.archived, { merchant = m; merchantForm = true }, { vm.update { l -> l.copy(merchants = l.merchants.map { if (it.id == m.id) it.copy(archived = !it.archived) else it }) } }) }
+                    if (page == "stations") {
+                        items(ledger.merchants.filter { MerchantCatalog.isStation(it, merchantAssociations) }, key = { "station-${it.id}" }) { m -> ManagementRow(m.name + m.address.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), m.archived, { merchant = m; merchantForm = true }, { vm.update { l -> l.copy(merchants = l.merchants.map { if (it.id == m.id) it.copy(archived = !it.archived) else it }) } }) }
+                    } else merchantSections.forEach { section ->
+                        item(key = "section-${section.key}") { Text(section.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        items(section.merchants, key = { "${section.key}-${it.id}" }) { m -> ManagementRow(m.name + m.address.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty(), m.archived, { merchant = m; merchantForm = true }, { vm.update { l -> l.copy(merchants = l.merchants.map { if (it.id == m.id) it.copy(archived = !it.archived) else it }) } }) }
+                    }
                 }
-                "services", "reasons" -> {
-                    item { Button(onClick = { namedId = null; namedValue = ""; namedForm = true }) { Text(if (page == "services") "Novo tipo de serviço" else "Novo motivo") } }
-                    if (page == "services") items(ledger.serviceTypes, key = { it.id }) { t -> ManagementRow(t.name, t.archived, { namedId = t.id; namedValue = t.name; namedForm = true }, { vm.update { l -> l.copy(serviceTypes = l.serviceTypes.map { if (it.id == t.id) it.copy(archived = !it.archived) else it }) } }) }
-                    else items(ledger.reasons, key = { it.id }) { r -> ManagementRow(r.name, r.archived, { namedId = r.id; namedValue = r.name; namedForm = true }, { vm.update { l -> l.copy(reasons = l.reasons.map { if (it.id == r.id) it.copy(archived = !it.archived) else it }) } }) }
+                "services" -> {
+                    item { Button(onClick = { namedId = null; namedValue = ""; namedForm = true }) { Text("Novo tipo de serviço") } }
+                    items(ledger.serviceTypes, key = { it.id }) { t -> ManagementRow(t.name, t.archived, { namedId = t.id; namedValue = t.name; namedForm = true }, { vm.update { l -> l.copy(serviceTypes = l.serviceTypes.map { if (it.id == t.id) it.copy(archived = !it.archived) else it }) } }) }
                 }
                 "payments" -> {
                     item { Button(onClick = { payment = null; paymentForm = true }) { Text("Novo pagamento") } }
@@ -115,12 +121,11 @@ import app.keevo.core.*
     if (vehicleForm) VehicleEditor(ledger, vehicle, { vehicleForm = false }) { saved -> vm.saveVehicle(saved); vehicleForm = false }
     if (driverForm) DriverEditor(driver, { driverForm = false }) { saved -> vm.update { it.copy(drivers = it.drivers.filterNot { d -> d.id == saved.id } + saved) }; driverForm = false }
     if (fuelForm) FuelEditor(fuel, { fuelForm = false }) { saved -> vm.update { it.copy(fuels = it.fuels.filterNot { f -> f.id == saved.id } + saved) }; fuelForm = false }
-    if (merchantForm) MerchantEditor(merchant, if (page == "stations") MerchantKind.STATION else MerchantKind.GENERAL, { merchantForm = false }) { saved -> vm.update { it.copy(merchants = it.merchants.filterNot { m -> m.id == saved.id } + saved) }; merchantForm = false }
+    if (merchantForm) MerchantEditor(merchant, if (page == "stations") MerchantKind.STATION else MerchantKind.GENERAL, { merchantForm = false }, initialSectors = merchant?.let { merchantAssociations[it.id] }.orEmpty() + if (page == "stations") setOf(EntryKind.FUEL) else emptySet()) { saved -> vm.update { it.copy(merchants = it.merchants.filterNot { m -> m.id == saved.id } + saved) }; merchantForm = false }
     if (paymentForm) PaymentEditor(payment, { paymentForm = false }) { saved -> vm.update { it.copy(payments = it.payments.filterNot { p -> p.id == saved.id } + saved) }; paymentForm = false }
     if (categoryForm) CategoryEditor(category, { categoryForm = false }) { saved -> vm.update { it.copy(categories = it.categories.filterNot { c -> c.id == saved.id } + saved) }; categoryForm = false }
-    if (namedForm) NameEditor(if (page == "services") "Tipo de serviço" else "Motivo", namedValue, { namedForm = false }) { name ->
-        vm.update { l -> if (page == "services") { val existing = l.serviceTypes.find { it.id == namedId }; l.copy(serviceTypes = l.serviceTypes.filterNot { it.id == namedId } + (existing?.copy(name = name) ?: ServiceType(name = name))) }
-            else { val existing = l.reasons.find { it.id == namedId }; l.copy(reasons = l.reasons.filterNot { it.id == namedId } + (existing?.copy(name = name) ?: Reason(name = name))) } }; namedForm = false
+    if (namedForm) NameEditor("Tipo de serviço", namedValue, { namedForm = false }) { name ->
+        vm.update { l -> val existing = l.serviceTypes.find { it.id == namedId }; l.copy(serviceTypes = l.serviceTypes.filterNot { it.id == namedId } + (existing?.copy(name = name) ?: ServiceType(name = name))) }; namedForm = false
     }
 }
 

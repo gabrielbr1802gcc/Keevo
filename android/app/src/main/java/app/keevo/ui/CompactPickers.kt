@@ -54,3 +54,20 @@ fun paymentIcon(payment: PaymentMethod?): ImageVector = when (payment?.type) {
         if (!missing) IconButton(onClick = { onSelect(EntryPayments.missingId) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, "Limpar pagamento", Modifier.size(18.dp)) }
     }
 }
+
+@Composable fun ValuePaymentRow(ledger: Ledger, amount: String, onAmount: (String) -> Unit, paymentId: String, onPayment: (String) -> Unit, computedTotal: String?, amountModifier: Modifier = Modifier) {
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        @Composable fun Value(modifier: Modifier) {
+            if (computedTotal != null) Text("Total: $computedTotal", modifier, style = MaterialTheme.typography.titleMedium)
+            else OutlinedTextField(amount, onAmount, label = { Text("Valor (R$)") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal), modifier = modifier.then(amountModifier))
+        }
+        if (maxWidth < 320.dp || scale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Value(Modifier.fillMaxWidth())
+            PaymentPicker(ledger, paymentId, onPayment, Modifier.fillMaxWidth())
+        } else Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Value(Modifier.weight(.62f))
+            PaymentPicker(ledger, paymentId, onPayment, Modifier.weight(.38f))
+        }
+    }
+}

@@ -63,5 +63,13 @@ class MainActivityTest {
         compose.onNodeWithText("Preferências gerais").performClick()
         compose.onNodeWithContentDescription("Voltar").performClick()
         compose.onNodeWithText("Configurações").assertIsDisplayed()
+        compose.onNodeWithText("Motivos").assertDoesNotExist()
+        compose.onNodeWithText("Postos").performClick()
+        compose.onNodeWithText("Loja de teste").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Voltar").performClick()
+        compose.onNodeWithText("Locais e estabelecimentos").performClick()
+        compose.onNodeWithText("Mais utilizados").assertIsDisplayed()
+        compose.onNodeWithText("Contas da casa").assertIsDisplayed()
+        compose.onAllNodesWithText("Loja de teste").onFirst().assertIsDisplayed()
     }
 }

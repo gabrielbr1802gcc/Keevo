@@ -96,3 +96,16 @@ Estas decisões substituem a organização anterior dos formulários e headers:
 - Entrega atual autoriza commit e push na branch existente após testes e revisão de privacidade. Não alterar versão ou publicar nova release sem pedido específico. References permanece privada, inclusive dados usados em estudos semânticos locais.
 
 O usuário autorizou posteriormente a publicação desta entrega como 0.3.2, com versionCode 5, APK assinado e checksum, após testes e revisão de privacidade. Manter assinatura, app.keevo, schemas e exclusão de References.
+
+## Refinamento pós-0.3.2 (sem nova release)
+
+Estas decisões substituem a apresentação anterior de estabelecimentos, localização e formulários:
+
+- Merchant.sectors associa um único cadastro aos setores EntryKind existentes. Consultas combinam classificação explícita, MerchantKind e evidência dos lançamentos; nunca inferir por nome. Ambíguos permanecem sem classificação. Postos só aparecem em outros setores quando houver associação/evidência legítima desse uso.
+- Seletores recebem o setor do formulário e restringem pesquisa/recência a ele. Configurações → Postos usa classificação de combustível; Locais e estabelecimentos exclui esses postos e organiza demais cadastros por uso frequente, setores e Sem classificação, sem filtros adicionais. Referências em múltiplas seções mantêm o mesmo ID físico.
+- Localização da despesa é independente do cadastro permanente. Captura explícita no ícone ao lado do local altera somente a posição do lançamento. Cadastro/edição do estabelecimento concentra endereço, coordenadas opcionais e captura própria. Sem geocodificação ou rastreamento; negar permissão não impede salvar.
+- Outras tem descrição textual direta (Expense.description), valor/pagamento, estabelecimento/localização e observação, sem Mais opções. Descrição e observação são campos distintos; não inferir descrição de notas antigas.
+- Motivo e acesso ao catálogo saem da UI; reasonId e reasons permanecem intactos no domínio/backup. Não confundir com categoria ou procedimentos.
+- Fora do abastecimento, Valor/Total e Pagamento compartilham linha responsiva com fallback vertical. Abastecimento mantém sua linha de preço/volume/total e motorista/pagamento.
+- Gráficos leves de meses e distribuição usam a mesma seleção financeira, memoizada; comparação automotiva por evento, sem contar procedimentos novamente. Valores ocultos não aparecem em rótulos ou descrições acessíveis.
+- Backup lógico 4, leitura de 1–3 com defaults opcionais e IDs intactos; Room físico 1. Nenhuma migração destrutiva. Versão do app permanece 0.3.2/code 5; não publicar release ou incrementar sem pedido. Entregar APK assinado local e enviar commit/push somente após validação e privacidade.

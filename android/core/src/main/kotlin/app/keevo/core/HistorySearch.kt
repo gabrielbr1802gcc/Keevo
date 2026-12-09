@@ -22,7 +22,7 @@ object HistorySearch {
             val vehicle = vehicles[row.vehicleId]
             val category = categories[row.categoryId]
             val text = normalize(listOfNotNull(kinds[kindOf(ledger, row)], category?.name, category?.group, merchants[row.merchantId]?.name,
-                row.fuelType, fuels[row.fuelId]?.name, row.serviceItems.joinToString(" ") { it.name }, row.note,
+                row.description, row.fuelType, fuels[row.fuelId]?.name, row.serviceItems.joinToString(" ") { it.name }, row.note,
                 drivers[row.driverId]?.name, row.externalSource?.originalDriver, payments[row.paymentId]?.label,
                 row.externalSource?.originalPayment, vehicle?.name, vehicle?.brand, vehicle?.model, vehicle?.plate).joinToString(" "))
             words.all(text::contains)

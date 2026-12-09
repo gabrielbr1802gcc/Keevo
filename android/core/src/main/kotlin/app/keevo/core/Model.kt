@@ -24,7 +24,7 @@ const val MAX_CENTS = 999_999_999_999L
     val distanceUnit: DistanceUnit = DistanceUnit.KM, val initialOdometer: String? = null, val plate: String = "", val vin: String = "", val renavam: String = "",
     val acquisitionCents: Long? = null, val saleCents: Long? = null, val acquisitionDate: String? = null, val saleDate: String? = null, val note: String = "", val speedLimit: Int? = null)
 @Serializable data class Merchant(val id: String = newId(), val name: String, val updatedAt: String = now(), val kind: MerchantKind = MerchantKind.GENERAL,
-    val address: String = "", val latitude: Double? = null, val longitude: Double? = null, val origin: String = "manual", val sourceId: String? = null, val archived: Boolean = false)
+    val address: String = "", val latitude: Double? = null, val longitude: Double? = null, val origin: String = "manual", val sourceId: String? = null, val archived: Boolean = false, val sectors: Set<EntryKind> = emptySet())
 @Serializable data class Expense(
     val id: String = newId(), val space: Space, val categoryId: String,
     val amountCents: Long, val currency: String = "BRL", val occurredAt: String = now(),
@@ -38,7 +38,7 @@ const val MAX_CENTS = 999_999_999_999L
     val missedPrevious: Boolean = false,
     val importKey: String? = null, val driverId: String? = null, val fuelId: String? = null, val fuelUnit: FuelUnit = FuelUnit.LITER,
     val distanceUnit: DistanceUnit = DistanceUnit.KM, val serviceItems: List<ServiceItem> = emptyList(), val discountCents: Long = 0, val reasonId: String? = null,
-    val externalSource: ExternalSource? = null, val timeKnown: Boolean = true
+    val externalSource: ExternalSource? = null, val timeKnown: Boolean = true, val description: String = ""
 )
 @Serializable data class Preferences(
     val theme: String = "dark", val startScreen: String = "history", val defaultSpace: Space = Space.HOME,
@@ -113,12 +113,14 @@ object Reports {
             "merchant" -> e.merchantId ?: "none"
             "month" -> OffsetDateTime.parse(e.occurredAt).atZoneSameInstant(zone).toLocalDate().toString().take(7)
             "payment" -> e.paymentId
+            "automotive" -> if (kindOf(ledger, e) == EntryKind.FUEL) "fuel" else if (e.space == Space.CAR) "service" else "home"
             else -> e.categoryId
         } }
         val rows = groups.map { (id, values) ->
             val name = when (grouping) {
                 "merchant" -> ledger.merchants.find { it.id == id }?.name ?: "Sem estabelecimento"
                 "month" -> id
+                "automotive" -> when (id) { "fuel" -> "Abastecimento"; "service" -> "Serviços e manutenção"; else -> "Despesas" }
                 "payment" -> ledger.payments.find { it.id == id }?.label ?: "Sem pagamento"
                 else -> ledger.categories.find { it.id == id }?.let { "${it.group} · ${it.name}" } ?: "Sem categoria"
             }

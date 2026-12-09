@@ -77,15 +77,17 @@ fun Propulsion.label() = when (this) { Propulsion.UNSPECIFIED -> "Não informado
         if (unit != FuelUnit.LITER) Text("Catálogo preparado. Lançamentos e consumo nesta unidade ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
     } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave((existing ?: Fuel(name = name.trim())).copy(name = name.trim(), category = category, unit = unit, updatedAt = now())) }) { Text("Salvar combustível") } }, dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } })
 }
-@Composable fun MerchantEditor(existing: Merchant?, defaultKind: MerchantKind, onClose: () -> Unit, saving: Boolean = false, saveMessage: String? = null, embedded: Boolean = false, onDirtyChanged: (Boolean) -> Unit = {}, onSave: (Merchant) -> Unit) {
+@Composable fun MerchantEditor(existing: Merchant?, defaultKind: MerchantKind, onClose: () -> Unit, saving: Boolean = false, saveMessage: String? = null, embedded: Boolean = false, initialSectors: Set<EntryKind> = existing?.sectors.orEmpty(), onDirtyChanged: (Boolean) -> Unit = {}, onSave: (Merchant) -> Unit) {
     var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
     var address by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.address.orEmpty()) }
     var kind by remember { mutableStateOf(existing?.kind ?: defaultKind) }
     var lat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.latitude?.toString().orEmpty()) }
     var lon by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.longitude?.toString().orEmpty()) }
+    var sectors by remember { mutableStateOf(initialSectors) }
+    val position = rememberPositionCapture { latitude, longitude -> lat = latitude.toString(); lon = longitude.toString() }
     var error by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf(false) }
-    LaunchedEffect(name, address, kind, lat, lon) { onDirtyChanged(name != existing?.name.orEmpty() || address != existing?.address.orEmpty() || lat != existing?.latitude?.toString().orEmpty() || lon != existing?.longitude?.toString().orEmpty() || kind != (existing?.kind ?: defaultKind)) }
+    LaunchedEffect(name, address, kind, lat, lon, sectors) { onDirtyChanged(name != existing?.name.orEmpty() || address != existing?.address.orEmpty() || lat != existing?.latitude?.toString().orEmpty() || lon != existing?.longitude?.toString().orEmpty() || kind != (existing?.kind ?: defaultKind) || sectors != initialSectors) }
     LaunchedEffect(saving) { if (!saving) { if (submitted) error = saveMessage ?: "Não foi possível salvar. Tente novamente."; submitted = false } }
     val submit: () -> Unit = {
         if (!saving && !submitted && name.isNotBlank()) {
@@ -94,14 +96,21 @@ fun Propulsion.label() = when (this) { Propulsion.UNSPECIFIED -> "Não informado
                 val longitude = lon.takeIf(String::isNotBlank)?.replace(',', '.')?.toDouble()
                 require((latitude == null) == (longitude == null) && (latitude == null || (latitude.isFinite() && latitude in -90.0..90.0 && longitude!!.isFinite() && longitude in -180.0..180.0))) { "Coordenadas inválidas." }
                 submitted = true
-                onSave((existing ?: Merchant(name = name.trim())).copy(name = name.trim(), address = address.trim(), kind = kind, latitude = latitude, longitude = longitude, updatedAt = now()))
+                onSave((existing ?: Merchant(name = name.trim())).copy(name = name.trim(), address = address.trim(), kind = kind, latitude = latitude, longitude = longitude, sectors = sectors, updatedAt = now()))
             } catch (e: Exception) { submitted = false; error = e.message ?: "Confira os dados." }
         }
     }
     val fields: @Composable () -> Unit = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextEntry(name, { name = it.take(120) }, "Nome")
-            TextEntry(address, { address = it.take(500) }, "Endereço (opcional)")
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { TextEntry(address, { address = it.take(500) }, "Endereço (opcional)") }
+                PositionButton(position, lat.isNotBlank() && lon.isNotBlank()) { lat = ""; lon = "" }
+            }
+            position.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (!embedded) FoldSection("Setores") {
+                EntryKind.entries.forEach { sector -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(sector in sectors, { checked -> sectors = if (checked) sectors + sector else sectors - sector }); Text(sector.sectorLabel()) } }
+            }
             if (!embedded) Choice("Tipo", kind, listOf(MerchantKind.GENERAL to "Local / estabelecimento", MerchantKind.STATION to "Posto", MerchantKind.WORKSHOP to "Oficina"), { kind = it })
             FoldSection("Coordenadas opcionais") { TextEntry(lat, { lat = it }, "Latitude"); TextEntry(lon, { lon = it }, "Longitude") }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)

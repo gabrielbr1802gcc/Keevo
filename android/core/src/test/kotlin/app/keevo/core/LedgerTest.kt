@@ -23,7 +23,7 @@ class LedgerTest {
     }
     @Test fun `future backup and malformed file rejected`() {
         val json = Backups.encode(initialLedger())
-        rejects { Backups.decode(json.replace("\"schemaVersion\": 3", "\"schemaVersion\": 999")) }
+        rejects { Backups.decode(json.replace("\"schemaVersion\": 4", "\"schemaVersion\": 999")) }
         rejects { Backups.decode("{bad json}") }
         rejects { Backups.decode(json.replace("keevo-backup", "other")) }
     }

@@ -79,7 +79,7 @@ class LedgerStoreTest {
         val reloaded = store.load()
         assertEquals(migrated.expenses, reloaded.expenses)
         assertEquals(1, reloaded.reminders.size)
-        assertTrue(db.ledger().read()!!.json.contains("\"schemaVersion\": 3"))
+        assertTrue(db.ledger().read()!!.json.contains("\"schemaVersion\": 4"))
     }
     @Test fun `selected vehicle drivers catalogs and filters survive offline reopening`() = runBlocking {
         val original = store.load()

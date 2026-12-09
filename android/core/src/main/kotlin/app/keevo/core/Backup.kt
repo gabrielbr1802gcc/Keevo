@@ -6,7 +6,7 @@ import kotlinx.serialization.json.*
 import java.math.BigDecimal
 import java.time.*
 
-@Serializable data class Backup(val format: String = "keevo-backup", val schemaVersion: Int = 3, val appVersion: String = "0.3.2", val exportedAt: String = now(), val data: Ledger)
+@Serializable data class Backup(val format: String = "keevo-backup", val schemaVersion: Int = 4, val appVersion: String = "0.3.2", val exportedAt: String = now(), val data: Ledger)
 
 object Backups {
     const val MAX_BYTES = 20 * 1024 * 1024
@@ -20,7 +20,7 @@ object Backups {
         require(setOf("categories", "payments", "vehicles", "merchants", "expenses", "preferences", "filters", "presets").all { it in data }) { "Backup incompleto: faltam cadastros, lançamentos ou preferências." }
         val envelope = try { json.decodeFromString<Backup>(text) } catch (_: Exception) { throw IllegalArgumentException("JSON inválido ou estrutura incompatível com o Keevo.") }
         require(envelope.format == "keevo-backup") { "Este arquivo não é um backup do Keevo." }
-        require(envelope.schemaVersion in 1..3) { "Versão de backup não suportada. Atualize o Keevo." }
+        require(envelope.schemaVersion in 1..4) { "Versão de backup não suportada. Atualize o Keevo." }
         if (envelope.schemaVersion >= 2) require("reminders" in data) { "Backup incompleto: faltam os lembretes." }
         if (envelope.schemaVersion >= 3) require(setOf("drivers", "fuels", "serviceTypes", "reasons", "vehicleMappings").all { it in data }) { "Backup incompleto: faltam os cadastros automotivos." }
         timestamp(envelope.exportedAt)
@@ -72,7 +72,7 @@ object Backups {
             require(if (e.space == Space.CAR) e.vehicleId in vehicles else e.vehicleId == null) { "Veículo incompatível ou inexistente." }
             timestamp(e.occurredAt); timestamp(e.createdAt); timestamp(e.updatedAt)
             require(runCatching { ZoneId.of(e.zoneId) }.isSuccess) { "Fuso inválido." }
-            require(e.note.length <= 2000 && e.place.length <= 500) { "Descrição ou local muito longo." }
+            require(e.note.length <= 2000 && e.place.length <= 500 && e.description.length <= 120) { "Descrição ou local muito longo." }
             require((e.latitude == null) == (e.longitude == null)) { "Coordenadas incompletas." }
             require(e.latitude == null || (e.latitude.isFinite() && e.latitude in -90.0..90.0 && e.longitude!!.isFinite() && e.longitude in -180.0..180.0)) { "Coordenadas inválidas." }
             listOf(e.fuelLiters, e.odometer).forEach { value -> if (value != null) require(value.length <= 16 && value.matches(Regex("[0-9]+(\\.[0-9]{1,3})?")) && BigDecimal(value) >= BigDecimal.ZERO) { "Volume ou hodômetro inválido." } }
@@ -108,7 +108,7 @@ object Backups {
             require(f.categoryIds.all { it in categories } && f.paymentIds.all { it in payments } && f.merchantIds.all { it == "none" || it in merchants } && f.vehicleIds.all { it == "none" || it in vehicles }) { "Filtro com referência inexistente." }
         }
         filters(ledger.filters)
-        ledger.presets.forEach { name(it.name); filters(it.filters); require(it.grouping in listOf("category", "merchant", "month", "payment", "procedures") && it.metric in listOf("amount", "frequency")) { "Relatório salvo inválido." } }
+        ledger.presets.forEach { name(it.name); filters(it.filters); require(it.grouping in listOf("category", "merchant", "month", "payment", "procedures", "automotive") && it.metric in listOf("amount", "frequency")) { "Relatório salvo inválido." } }
         Money.sum(ledger.expenses)
     }
 }

@@ -111,3 +111,13 @@ O importador JSON informa normalização de frações de centavo; preserva o val
 `EntryPayments` reaproveita unknown-import/UNKNOWN para ausência. Apenas no salvamento manual sem pagamento adiciona esse marcador se necessário, antes da validação e na mesma transação. Modelos, IDs antigos e schemas lógico 3/físico 1 permanecem. Label Não informado é apresentação, sem alterar o nome de origem armazenado. O desconto de abastecimento é preservado no domínio, sem campo editável.
 
 `ReportPeriod` deriva datas inclusivas de Mês/Ano/Total e conserva filtros não temporais. O período da tela de relatórios não sobrescreve datas do histórico. Presets guardam o filtro efetivamente usado; presets antigos com período personalizado continuam aplicáveis. Não há novos gráficos, dependências, permissões ou serviços de rede.
+
+## Pós-0.3.2
+
+`Merchant.sectors: Set<EntryKind>` e `Expense.description: String` são opcionais. `MerchantCatalog` compõe associações explícitas e evidências de tipo/lançamentos, restringe os seletores e produz seções de gestão; consultas não modificam registros. Novos vínculos associam setor ao cadastro existente. Um local multiuso permanece um ID, ainda que exibido em mais de uma seção. Busca filtra uma lista contextual já ordenada/memoizada.
+
+Backup lógico 4 identifica os novos campos e o agrupamento automotive de presets; schemas 1, 2 e 3 são lidos com defaults vazios. Dados financeiros, IDs, observações, reasonId, filtros e importações permanecem. Room físico continua 1, pois o documento Ledger usa a tabela existente. Novos backups 4 não são destinados aos APKs antigos que só entendem até 3. Versão Android/identificador/assinatura não foram alterados.
+
+`PositionCapture` isola a captura pontual Android e compartilha permissão/erro entre despesa e cadastro. `LocalPositionAccess` permite testar resultados concedido/negado/indisponível sem sensores reais. A despesa atualiza somente suas coordenadas; atualização permanente exige salvar explicitamente MerchantEditor. Posição capturada manualmente não é substituída por autofill de outro veículo/local. O listener é removido após resultado/cancelamento/timeout.
+
+`ValuePaymentRow` encapsula valor/total calculado e pagamento com fallback. Outras usa description separado de note; motivo deixa a UI, mantendo a referência persistida. `ReportCharts` agrega meses e proporções a partir da mesma lista selecionada; `MonthlyExpenseChart` usa LazyRow e barras Compose, sem biblioteca externa ou cálculos a cada frame. Agrupamento automotive conta cada evento uma vez, preservando a distribuição por procedimentos como alternativa independente.

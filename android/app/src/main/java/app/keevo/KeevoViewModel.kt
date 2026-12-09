@@ -59,7 +59,8 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
                 ?: Automotive.findMerchant(ledger, normalized, expense.place, expense.latitude, expense.longitude)
                 ?: Merchant(name = normalized, address = expense.place, latitude = expense.latitude, longitude = expense.longitude, kind = if (expense.entryKind == EntryKind.FUEL) MerchantKind.STATION else MerchantKind.GENERAL)
             val saved = expense.copy(merchantId = merchant?.id, updatedAt = now())
-            val changed = ledger.copy(merchants = if (merchant != null && ledger.merchants.none { it.id == merchant.id }) ledger.merchants + merchant else ledger.merchants,
+            val associated = merchant?.copy(sectors = merchant.sectors + kindOf(ledger, saved))
+            val changed = ledger.copy(merchants = if (associated != null) ledger.merchants.filterNot { it.id == associated.id } + associated else ledger.merchants,
                 expenses = ledger.expenses.filterNot { it.id == saved.id } + saved,
                 filters = if (ledger.filters.space != saved.space) Filters(space = saved.space, vehicleIds = saved.vehicleId?.let { setOf(it) } ?: emptySet()) else ledger.filters.copy(vehicleIds = if (saved.space == Space.CAR) setOfNotNull(saved.vehicleId) else emptySet()),
                 preferences = ledger.preferences.copy(defaultSpace = saved.space, selectedVehicleId = saved.vehicleId?.takeIf { id -> ledger.vehicles.any { it.id == id && !it.archived } } ?: ledger.preferences.selectedVehicleId))

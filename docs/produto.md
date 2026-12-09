@@ -1,6 +1,6 @@
 # Produto e experiência — evolução automotiva local
 
-Keevo mantém sua arquitetura e identidade: app pessoal GPL-3.0-only, offline, interface pt-BR, README em inglês, paleta escura/clara existente, cartões arredondados, navegação flutuante e + com hub por contexto. Esta evolução integra a versão 0.3.2, com publicação autorizada após revisão de privacidade.
+Keevo mantém sua arquitetura e identidade: app pessoal GPL-3.0-only, offline, interface pt-BR, README em inglês, paleta escura/clara existente, cartões arredondados, navegação flutuante e + com hub por contexto. Base distribuída: 0.3.2. Os refinamentos pós-0.3.2 abaixo seguem em desenvolvimento, sem alteração da versão ou nova release.
 
 ## Contexto e gestão
 
@@ -10,13 +10,13 @@ Veículos e motoristas só são criados, editados e arquivados em Configuraçõe
 
 Cadastro mínimo de veículo: nome/apelido e tipo. Seções opcionais: marca/modelo/anos, propulsão/flex e combustíveis compatíveis, tanques, distância e leitura inicial, documentação opcional, aquisição/venda e observações. Não inferir atributos de apelidos nem exigir placa/VIN/Renavam. Motorista: apelido, observação e arquivamento; sem CPF/CNH. Padrão é opcional.
 
-Configurações tem grupos e subpáginas de preferências, veículos, motoristas, combustíveis, postos/locais, tipos de serviço, motivos, categorias/despesas, pagamentos, dados/privacidade, lembretes e sobre. Catálogos arquivados mantêm vínculos históricos. Filiais não são fundidas apenas pelo nome.
+Configurações tem grupos e subpáginas de preferências, veículos, motoristas, combustíveis, postos/locais, tipos de serviço, categorias/despesas, pagamentos, dados/privacidade, lembretes e sobre. Catálogos arquivados mantêm vínculos históricos. Filiais não são fundidas apenas pelo nome.
 
 ## Uso automotivo
 
 Timeline compacta por mês/ano, com ligação vertical, ícones funcionais, total mensal e somente indicadores válidos. Abastecimento prioriza combustível, valor, leitura, quantidade, preço e data. Serviço mostra primeiro procedimento + quantidade dos demais e valor único. Abrir permite editar/consultar todos os procedimentos. Lembretes aparecem em lista curta no topo.
 
-Abastecimento: veículo, data/hora, hodômetro com leitura anterior pertinente à data do lançamento, combustível restrito à lista configurada do veículo, preço/L + litros + total, tanque completo/parcial, posto e motorista opcional. Motorista e pagamento ficam lado a lado no fluxo principal. Observações, motivo e abastecimento omitido ficam na única seção Mais opções. Descontos históricos são preservados, mas não têm campo no abastecimento. O Switch de tanque cheio inicia desligado e restaura o estado na edição. Os dois últimos campos válidos editados calculam o terceiro com BigDecimal; entrada inválida não apaga valores manuais. Layout alternativo para fonte ampliada/tela estreita. GPS é opcional, pontual e solicitado pelo usuário.
+Abastecimento: veículo, data/hora, hodômetro com leitura anterior pertinente à data do lançamento, combustível restrito à lista configurada do veículo, preço/L + litros + total, tanque completo/parcial, posto e motorista opcional. Motorista e pagamento ficam lado a lado no fluxo principal. Observações e abastecimento omitido ficam na única seção Mais opções. Descontos históricos são preservados, mas não têm campo no abastecimento. O Switch de tanque cheio inicia desligado e restaura o estado na edição. Os dois últimos campos válidos editados calculam o terceiro com BigDecimal; entrada inválida não apaga valores manuais. Layout alternativo para fonte ampliada/tela estreita. GPS é opcional, pontual e solicitado pelo usuário.
 
 Serviços mantêm um evento financeiro único com procedimentos e valores individuais. A soma dos procedimentos é o total; não somar o evento novamente na distribuição por procedimento. Serviços simples antigos continuam válidos. Desconto é informação já incorporada no total/valores informados, sem subtração automática adicional.
 
@@ -57,3 +57,13 @@ Postos e estabelecimentos abrem uma tela compartilhada de seleção com pesquisa
 Pagamento pode ficar Não informado, inclusive ao editar registros importados. Essa ausência não aparece como opção do menu: limpar a seleção restaura o estado. Métodos conhecidos continuam disponíveis, inclusive importados cujo tipo seja UNKNOWN.
 
 Relatórios usam Mês/Ano/Total com navegação pelo período e um único acesso a filtros de itens. Totais, gráficos e métricas consomem a mesma seleção. Configurações analíticas e presets existentes continuam disponíveis; períodos personalizados ficam recolhidos nos filtros e presets existentes são preservados.
+
+## Pós-0.3.2: setores, localização e leitura visual
+
+Estabelecimentos têm associações múltiplas aos setores já usados no hub. O seletor recebe o contexto, pesquisa apenas locais pertinentes e ordena por uso recente nesse setor. Tipo cadastrado e lançamentos históricos são evidência de classificação; nomes não são usados para adivinhá-la. Ambíguos ficam preservados em Sem classificação. O mesmo ID pode aparecer em várias seções, sem duplicação física. Postos ficam na gestão própria; demais locais aparecem por frequência e setor, sem filtros na página.
+
+A linha do estabelecimento inclui captura de localização opcional. Com posição existente, o mesmo ícone permite atualizar ou remover. Essa posição pertence à despesa e não reescreve o endereço/posição permanente do local. Nome, endereço, coordenadas e captura do cadastro ficam no editor do estabelecimento. Falha ou recusa de permissão não bloqueia a despesa; não há mapas online ou geocodificação.
+
+Outras oferece Qual despesa? antes do valor, com descrição preservada no histórico, edição, pesquisa e backup, separada da observação. Não há Mais opções nesse formulário. Motivo deixa de ser controle em todas as categorias; dados históricos permanecem. Valor ou total calculado e pagamento compartilham linha fora do abastecimento, empilhando em telas/fontes que precisem.
+
+Relatórios mantêm Mês/Ano/Total e filtros/presets. Meses com registros são comparados em barras leves quando há mais de um mês. Distribuição mostra valores e proporções; Carro oferece agrupamento de abastecimento e serviços/manutenção. Métricas de consumo/custo usam a lógica anterior. Valores ocultos são suprimidos também dos rótulos acessíveis; nenhuma dependência gráfica foi adicionada.
