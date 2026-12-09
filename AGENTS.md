@@ -85,7 +85,7 @@ Estas decisões substituem a organização anterior dos formulários e headers:
 - Importação mantém originais privados. Frações de centavo externas são normalizadas HALF_UP e sinalizadas na prévia, preservando o total original nos metadados. Derivação elegível usa o total monetário normalizado, nunca divisão por zero ou regra universal.
 - Usuário autorizou commit, push e release 0.3.1 após testes e revisão de privacidade do código/APK. Nenhuma referência, registro real, backup, banco ou segredo pode ser publicado.
 
-## Refinamento contextual após 0.3.1
+## Refinamento contextual 0.3.2
 
 - Combustíveis de novos abastecimentos vêm exclusivamente de fuelIds do veículo, excluindo arquivados. Cadastro antigo sem configuração exige seleção explícita em Configurações → Veículos; não inferir lista universal ou configuração por apelido. Combustível histórico incompatível continua legível e preservado na edição, sem virar opção de novos lançamentos.
 - Novos abastecimentos reaproveitam combustível compatível, motorista ativo e posto do abastecimento anterior do mesmo veículo, ordenado pela data do evento. Trocar veículo atualiza padrões contextuais, preservando escolhas manuais válidas. Nenhum dado existente é atualizado por esse preenchimento.
@@ -94,3 +94,5 @@ Estas decisões substituem a organização anterior dos formulários e headers:
 - Postos e estabelecimentos usam a mesma tela dedicada, com pesquisa, uso mais recente, seleção e cadastro no próprio fluxo. Reutilizar MerchantEditor e identidade composta existente; filiais distintas não são fundidas apenas pelo nome. ID selecionado tem precedência na persistência.
 - Relatórios priorizam Mês/Ano/Total, com navegação compacta. Derivar datas sobre os filtros de contexto/itens existentes, sem alterar silenciosamente o período do histórico. Períodos personalizados continuam disponíveis em seção recolhida dos filtros, e presets antigos permanecem utilizáveis. Manter gráficos e métricas existentes.
 - Entrega atual autoriza commit e push na branch existente após testes e revisão de privacidade. Não alterar versão ou publicar nova release sem pedido específico. References permanece privada, inclusive dados usados em estudos semânticos locais.
+
+O usuário autorizou posteriormente a publicação desta entrega como 0.3.2, com versionCode 5, APK assinado e checksum, após testes e revisão de privacidade. Manter assinatura, app.keevo, schemas e exclusão de References.

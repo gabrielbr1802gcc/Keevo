@@ -6,14 +6,14 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
-## Current development
+## Improvements in 0.3.2
 
 - Vehicle-specific fuels and editable defaults from the same vehicle's last refueling.
 - Shared searchable station/establishment selection, recent use first, with local registration and branch identity preserved.
 - Optional payment with a clear action; missing payment remains visible as “Não informado” in existing records. Historical refueling discounts are preserved without an input field.
 - Compact Month / Year / Total reports, retaining existing metrics, non-date filters, and saved presets.
 
-These changes are on the development branch after 0.3.1; the published 0.3.1 release remains unchanged.
+These improvements are included in **0.3.2**. Existing data and backups remain compatible.
 
 ## UX refinements in 0.3.1
 
@@ -44,7 +44,7 @@ Non-liter refueling/charging, hour meters, vehicle images/attachments, and autom
 
 ## Install and update
 
-Download `Keevo-0.3.1.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
+Download `Keevo-0.3.2.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
 
 Before changing devices or uninstalling, use **Configurações → Dados e privacidade → Exportar backup JSON Keevo**. To restore, choose **Restaurar backup JSON Keevo** and review the confirmation: restoration replaces current data. The state before the last restoration can be recovered from Settings.
 

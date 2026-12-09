@@ -104,7 +104,7 @@ Formulários têm um único caminho de salvamento acionado pelo header, trava lo
 
 O importador JSON informa normalização de frações de centavo; preserva o valor fornecido em ExternalSource e deriva volume elegível a partir de centavos normalizados. Os arquivos originais podem ser selecionados sem conversão. Estudos privados ocorreram somente em memória, sem fixtures ou dados de conta em documentação/artefatos.
 
-## Refinamento contextual após 0.3.1
+## Refinamento contextual 0.3.2
 
 `EntryContext` concentra combustíveis configurados, padrões por veículo e ordenação/reutilização de estabelecimentos. `MerchantPicker` reutiliza `MerchantEditor` embutido na mesma tela para evitar camadas de diálogos. Criar local é uma transação independente; o rascunho só recebe o ID confirmado. Equivalência reutiliza o estabelecimento existente e preserva vínculos; seleção por ID tem precedência sobre comparação textual na gravação.
 

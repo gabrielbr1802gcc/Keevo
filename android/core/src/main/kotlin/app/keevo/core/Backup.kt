@@ -6,7 +6,7 @@ import kotlinx.serialization.json.*
 import java.math.BigDecimal
 import java.time.*
 
-@Serializable data class Backup(val format: String = "keevo-backup", val schemaVersion: Int = 3, val appVersion: String = "0.3.1", val exportedAt: String = now(), val data: Ledger)
+@Serializable data class Backup(val format: String = "keevo-backup", val schemaVersion: Int = 3, val appVersion: String = "0.3.2", val exportedAt: String = now(), val data: Ledger)
 
 object Backups {
     const val MAX_BYTES = 20 * 1024 * 1024

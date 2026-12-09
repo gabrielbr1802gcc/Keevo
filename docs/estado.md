@@ -1,8 +1,8 @@
-# Estado — desenvolvimento após 0.3.1
+# Estado da versão 0.3.2
 
 ## Entrega
 
-A base existente foi preservada. A versão distribuída continua 0.3.1, versionCode 4. Esta rodada autoriza commit/push após validação e revisão de privacidade, sem nova release ou alteração de schema.
+A base existente foi preservada. Versão 0.3.2, versionCode 5. Publicação autorizada pelo usuário após validação e revisão de privacidade, sem alteração de schema.
 
 - Contexto Carro com veículo ativo persistente, card superior compacto, seletor e isolamento de histórico, relatórios, formulários e lembretes. Seleção explícita de múltiplos veículos continua disponível nos filtros.
 - Configurações agrupadas em subpáginas. Cadastro e edição de veículos e motoristas exclusivamente nessa área; formulários e importadores apenas selecionam cadastros existentes ou encaminham ao gerenciamento, mantendo o fluxo aberto.
@@ -57,4 +57,4 @@ Validação manual pendente: instalação/atualização real mantendo dados, sel
 - Postos e estabelecimentos compartilham pesquisa, ordenação por uso recente, seleção e cadastro na mesma tela. A identidade existente prevalece; filiais distintas não são fundidas só pelo nome. A gravação do cadastro termina antes do retorno ao rascunho. Erros mantêm os campos e o retorno pede confirmação quando há alterações.
 - Relatórios oferecem Mês/Ano/Total com navegação e filtros não temporais separados. Métricas, agrupamentos e presets antigos continuam disponíveis. Datas do histórico não são sobrescritas pela troca de período nos relatórios.
 
-Decisões/limites: cadastro antigo sem fuelIds precisa de configuração explícita para novos abastecimentos; não se inventam combustíveis por propulsão ou apelido. Campos históricos incompatíveis não são convertidos. Períodos personalizados continuam disponíveis nos filtros recolhidos e nos presets. Sem migração de schema, nova dependência, backend, permissão de internet ou alteração da assinatura. A versão pública 0.3.1 permanece inalterada até pedido de nova release.
+Decisões/limites: cadastro antigo sem fuelIds precisa de configuração explícita para novos abastecimentos; não se inventam combustíveis por propulsão ou apelido. Campos históricos incompatíveis não são convertidos. Períodos personalizados continuam disponíveis nos filtros recolhidos e nos presets. Sem migração de schema, nova dependência, backend, permissão de internet ou alteração da assinatura. A entrega 0.3.2 mantém o pacote e a assinatura da versão anterior.

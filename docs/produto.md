@@ -1,6 +1,6 @@
 # Produto e experiência — evolução automotiva local
 
-Keevo mantém sua arquitetura e identidade: app pessoal GPL-3.0-only, offline, interface pt-BR, README em inglês, paleta escura/clara existente, cartões arredondados, navegação flutuante e + com hub por contexto. Esta evolução integra a versão 0.3.1, com publicação autorizada após revisão de privacidade.
+Keevo mantém sua arquitetura e identidade: app pessoal GPL-3.0-only, offline, interface pt-BR, README em inglês, paleta escura/clara existente, cartões arredondados, navegação flutuante e + com hub por contexto. Esta evolução integra a versão 0.3.2, com publicação autorizada após revisão de privacidade.
 
 ## Contexto e gestão
 
@@ -48,7 +48,7 @@ Tipo fixo após o hub; retorno com confirmação quando há alterações relevan
 
 Configurações possui header contextual independente, incluindo títulos e retorno nas subpáginas. Ocultar valores fica nas preferências. Pesquisa temporária pela lupa do histórico procura tipo, combustível, categoria, estabelecimento, procedimentos, observações, motorista, pagamento e identificação de veículo; comparação ignora acentos e caixa e mantém filtros/contexto/veículo. Limpar restaura a timeline normal.
 
-## Refinamento contextual em desenvolvimento
+## Refinamento contextual 0.3.2
 
 Novos abastecimentos começam com combustível compatível, motorista e posto do último abastecimento do mesmo veículo. Escolhas manuais válidas não são sobrescritas ao trocar veículo. Veículos antigos sem combustíveis definidos continuam preservados; novos abastecimentos pedem configuração explícita, sem inferência automática.
 
