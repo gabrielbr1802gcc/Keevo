@@ -59,3 +59,11 @@ A 0.3.0 foi publicada após autorização, validação automatizada e revisão d
 - Veículos com acesso direto e seleção centralizada; Configurações com header independente; pesquisa local integrada ao histórico.
 - Validação semântica dos JSONs originais em memória e aviso de normalização monetária; sem conversão de arquivos privados.
 - Publicação condicionada a testes/lint/build, assinatura estável e revisão de privacidade do código e APK.
+
+## Refinamento contextual após 0.3.1
+
+- Combustíveis configurados, padrões do veículo e preservação de escolhas manuais.
+- Tela única de seleção/cadastro de postos e estabelecimentos, com identidade e uso recente.
+- Pagamento opcional preservando marcador e registros Drivvo; desconto histórico sem campo no abastecimento.
+- Períodos Mês/Ano/Total com métricas existentes e presets compatíveis.
+- Validação automatizada e revisão de privacidade antes de commit/push. Versão distribuída mantida em 0.3.1, sem nova release nesta etapa.

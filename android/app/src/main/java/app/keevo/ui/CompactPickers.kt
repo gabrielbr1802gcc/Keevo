@@ -45,3 +45,12 @@ fun paymentIcon(payment: PaymentMethod?): ImageVector = when (payment?.type) {
         }
     }
 }
+
+@Composable fun PaymentPicker(ledger: Ledger, selectedId: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    val selected = ledger.payments.find { it.id == selectedId }
+    val missing = EntryPayments.isMissing(selected)
+    Row(modifier, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        CompactPicker("Pagamento", if (missing) "Não informado" else compactPayment(selected), paymentIcon(selected), ledger.payments.filter { !it.archived && !EntryPayments.isMissing(it) }.map { it.id to it.label }, onSelect, Modifier.weight(1f))
+        if (!missing) IconButton(onClick = { onSelect(EntryPayments.missingId) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, "Limpar pagamento", Modifier.size(18.dp)) }
+    }
+}

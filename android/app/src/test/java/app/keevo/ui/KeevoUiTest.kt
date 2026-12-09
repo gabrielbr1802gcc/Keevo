@@ -44,14 +44,14 @@ class KeevoUiTest {
         val base = initialLedger()
         val ledger = base.copy(expenses = listOf(Expense(space = Space.HOME, categoryId = base.categories.first().id, amountCents = 8000, paymentId = "cash")))
         compose.setContent { KeevoTheme("dark") { Surface { ReportsScreen(ledger, {}, {}) } } }
-        compose.onNodeWithText("Entenda seus gastos").assertIsDisplayed()
+        compose.onNodeWithText("Relatórios").assertIsDisplayed()
         compose.onNodeWithText("Valor gasto").performScrollTo().performClick()
         compose.onNodeWithText("Quantidade de compras").performClick()
         compose.onNodeWithText("1 compra").performScrollTo().assertIsDisplayed()
         capture("reports")
     }
     @Test fun `refueling form derives total and keeps optional details collapsed`() {
-        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício", fuelIds = setOf("gasoline", "ethanol"))))
         var saved: Expense? = null
         compose.setContent { KeevoTheme("dark") { Surface { ExpenseEditor(ledger, null, {}, { e, _ -> saved = e }, {}, initialKind = EntryKind.FUEL) } } }
         compose.onNodeWithText("R$/L").performTextInput("5,99")
@@ -65,7 +65,7 @@ class KeevoUiTest {
     }
     @Config(sdk = [28], qualifiers = "w320dp-h720dp-420dpi")
     @Test fun `large font uses fallback fuel layout and still saves`() {
-        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício", fuelIds = setOf("gasoline", "ethanol"))))
         var saved: Expense? = null
         compose.setContent {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2.625f, 1.6f)) {
@@ -81,7 +81,7 @@ class KeevoUiTest {
         compose.runOnIdle { assertEquals(10000L, saved?.amountCents) }
     }
     @Test fun `CSV preview requires units and explicit confirmation before import`() {
-        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício", fuelIds = setOf("gasoline", "ethanol"))))
         val document = DrivvoCsv.read("Abastecimentos\nData;Valor total;Litros\n01/11/2026;100;20")
         var imported: CsvOptions? = null
         compose.setContent { KeevoTheme("dark") { Surface { DrivvoImportScreen(ledger, document, false, {}, { imported = it }, {}) } } }
@@ -96,7 +96,7 @@ class KeevoUiTest {
         compose.runOnIdle { assertEquals("car", imported?.vehicleId) }
     }
     @Test fun `monthly tire reminder can be edited without refueling flags`() {
-        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício"))).withTireReminder("car")
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício", fuelIds = setOf("gasoline", "ethanol")))).withTireReminder("car")
         var saved: Reminder? = null
         compose.setContent { KeevoTheme("dark") { Surface { ReminderEditor(ledger, {}, { saved = it }, existing = ledger.reminders.single()) } } }
         compose.onNodeWithText("Repetir a cada (dias, opcional)").performScrollTo().performTextClearance()
@@ -120,7 +120,7 @@ class KeevoUiTest {
         compose.runOnIdle { assertTrue(routed) }
     }
     @Test fun `maintenance form saves two internal procedures as one expense`() {
-        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício")))
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro fictício", fuelIds = setOf("gasoline", "ethanol"))))
         var saved: Expense? = null
         compose.setContent { KeevoTheme("dark") { Surface { ExpenseEditor(ledger, null, {}, { e, _ -> saved = e }, {}, initialKind = EntryKind.SERVICE) } } }
         compose.onNodeWithText("Adicionar procedimento").performScrollTo().performClick()
@@ -139,7 +139,7 @@ class KeevoUiTest {
         compose.runOnIdle { assertTrue(managed) }
     }
     @Test fun `fuel switch restores partial and full entries and saves only once`() {
-        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Veículo teste")))
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Veículo teste", fuelIds = setOf("gasoline", "ethanol"))))
         val entry = Expense(space = Space.CAR, categoryId = ledger.categories.first { it.name == "Combustível" }.id, amountCents = 10000, paymentId = "cash", vehicleId = "car", fuelLiters = "20", unitPrice = "5", fullTank = true, entryKind = EntryKind.FUEL)
         var count = 0
         var saved: Expense? = null
@@ -171,17 +171,17 @@ class KeevoUiTest {
         compose.runOnIdle { assertFalse(closed) }
     }
     @Test fun `driver and payment share row with full names only in menu`() {
-        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Veículo teste")), drivers = listOf(Driver(id = "d", name = "Lia Exemplo")), preferences = Preferences(defaultDriverId = "d"))
+        val ledger = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Veículo teste", fuelIds = setOf("gasoline", "ethanol"))), drivers = listOf(Driver(id = "d", name = "Lia Exemplo")), preferences = Preferences(defaultDriverId = "d"))
         compose.setContent { KeevoTheme("dark") { ExpenseEditor(ledger, null, {}, { _, _ -> }, {}, initialKind = EntryKind.FUEL) } }
         val driver = compose.onNodeWithContentDescription("Motorista: Lia").fetchSemanticsNode().boundsInRoot
-        val payment = compose.onNodeWithContentDescription("Pagamento: Dinheiro").fetchSemanticsNode().boundsInRoot
+        val payment = compose.onNodeWithContentDescription("Pagamento: Não informado").fetchSemanticsNode().boundsInRoot
         assertEquals(driver.top, payment.top, 1f)
         compose.onNodeWithContentDescription("Motorista: Lia").performClick()
         compose.onNodeWithText("Lia Exemplo").assertIsDisplayed().performClick()
         assertEquals("Lia Exemplo", compactDriverName(ledger.drivers + Driver(id = "d2", name = "Lia Teste"), "d"))
     }
     @Test fun `partial record stays partial and known station preserves branch`() {
-        val base = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Veículo teste")), merchants = listOf(Merchant(id = "branch", name = "Posto de exemplo", kind = MerchantKind.STATION, address = "Rua fictícia")))
+        val base = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Veículo teste", fuelIds = setOf("gasoline", "ethanol"))), merchants = listOf(Merchant(id = "branch", name = "Posto de exemplo", kind = MerchantKind.STATION, address = "Rua fictícia")))
         val entry = Expense(space = Space.CAR, categoryId = base.categories.first { it.name == "Combustível" }.id, amountCents = 10000, paymentId = "cash", vehicleId = "car", fuelLiters = "20", unitPrice = "5", fullTank = false, entryKind = EntryKind.FUEL)
         var saved: Expense? = null
         compose.setContent { KeevoTheme("dark") { ExpenseEditor(base, entry, {}, { e, _ -> saved = e }, {}) } }
@@ -190,6 +190,97 @@ class KeevoUiTest {
         compose.onNodeWithText("Posto de exemplo").performClick()
         compose.onNodeWithContentDescription("Salvar").performClick()
         compose.runOnIdle { assertFalse(saved!!.fullTank); assertEquals("branch", saved!!.merchantId); assertEquals("Rua fictícia", saved!!.place) }
+    }
+    @Test fun `vehicle defaults are editable without overwriting manual driver on switch`() {
+        val base = initialLedger()
+        val category = base.categories.first { it.name == "Combustível" }.id
+        val first = Expense(space = Space.CAR, categoryId = category, vehicleId = "a", paymentId = "cash", amountCents = 1000, fuelId = "ethanol", fuelType = "Etanol", fuelLiters = "2", driverId = "ana", merchantId = "m1", occurredAt = "2025-01-01T12:00:00Z", entryKind = EntryKind.FUEL)
+        val ledger = base.copy(vehicles = listOf(Vehicle(id = "a", name = "Carro A", fuelIds = setOf("gasoline", "ethanol")), Vehicle(id = "b", name = "Carro B", fuelIds = setOf("diesel"))),
+            drivers = listOf(Driver(id = "ana", name = "Ana Teste"), Driver(id = "bia", name = "Bia Teste"), Driver(id = "cris", name = "Cris Teste")),
+            merchants = listOf(Merchant(id = "m1", name = "Posto A", kind = MerchantKind.STATION), Merchant(id = "m2", name = "Posto B", kind = MerchantKind.STATION), Merchant(id = "m3", name = "Posto manual", kind = MerchantKind.STATION)),
+            expenses = listOf(first, first.copy(id = "second", vehicleId = "b", fuelId = "diesel", fuelType = "Diesel", merchantId = "m2", driverId = "bia")), preferences = base.preferences.copy(selectedVehicleId = "a"))
+        compose.setContent { KeevoTheme("dark") { ExpenseEditor(ledger, null, {}, { _, _ -> }, {}, initialKind = EntryKind.FUEL) } }
+        compose.onNodeWithContentDescription("Combustível: Etanol").assertIsDisplayed()
+        compose.onNodeWithText("Posto A").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Motorista: Ana").performClick()
+        compose.onNodeWithText("Cris Teste").performClick()
+        compose.onNodeWithText("Carro A", substring = true).performClick()
+        compose.onNodeWithText("Carro B").performClick()
+        compose.onNodeWithContentDescription("Motorista: Cris").assertIsDisplayed()
+        compose.onNodeWithText("Posto B").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Combustível: Diesel").performClick()
+        compose.onNodeWithText("Gasolina · L").assertDoesNotExist()
+        compose.onNodeWithText("Diesel · L").performClick()
+        compose.onNodeWithContentDescription("Selecionar posto").performClick()
+        compose.onNodeWithText("Posto manual").performClick()
+        compose.onNodeWithText("Carro B", substring = true).performClick()
+        compose.onNodeWithText("Carro A").performClick()
+        compose.onNodeWithText("Posto manual").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Motorista: Cris").assertIsDisplayed()
+    }
+    @Test fun `missing payment is not in menu selected payment can be cleared and saved`() {
+        val ledger = EntryPayments.ensureMissing(initialLedger())
+        var saved: Expense? = null
+        compose.setContent { KeevoTheme("dark") { ExpenseEditor(ledger, null, {}, { e, _ -> saved = e }, {}) } }
+        compose.onNodeWithText("Valor (R$)").performTextInput("10")
+        compose.onNodeWithText("Mais opções", substring = true).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Pagamento: Não informado").performScrollTo().performClick()
+        compose.onAllNodesWithText("Não informado").assertCountEquals(1)
+        compose.onNodeWithText("Pix").performClick()
+        compose.onNodeWithContentDescription("Limpar pagamento").performClick()
+        compose.onNodeWithContentDescription("Salvar").performClick()
+        compose.runOnIdle { assertEquals(EntryPayments.missingId, saved?.paymentId) }
+    }
+    @Test fun `historical incompatible fuel and discount stay unchanged on editing`() {
+        val base = initialLedger().copy(vehicles = listOf(Vehicle(id = "car", name = "Carro", fuelIds = setOf("gasoline"))))
+        val row = Expense(space = Space.CAR, categoryId = base.categories.first { it.name == "Combustível" }.id, vehicleId = "car", paymentId = "cash", amountCents = 10000, fuelId = "ethanol", fuelType = "Etanol", fuelLiters = "20", unitPrice = "5", discountCents = 700, entryKind = EntryKind.FUEL)
+        var saved: Expense? = null
+        compose.setContent { KeevoTheme("dark") { ExpenseEditor(base, row, {}, { e, _ -> saved = e }, {}) } }
+        compose.onNodeWithContentDescription("Combustível: Etanol").assertIsDisplayed()
+        compose.onNodeWithText("Mais opções", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Desconto já incluído no total (R$, opcional)").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Salvar").performClick()
+        compose.runOnIdle { assertEquals(700L, saved?.discountCents); assertEquals("ethanol", saved?.fuelId) }
+    }
+    @Test fun `report month year total use distinct amounts and preserve scope`() {
+        val base = initialLedger(); val month = java.time.YearMonth.now()
+        val values = listOf(month.atDay(1) to 1000L, month.minusMonths(1).atDay(1) to 2000L, month.minusYears(1).atDay(1) to 4000L)
+        val ledger = base.copy(expenses = values.mapIndexed { i, (date, amount) -> Expense(id = "period-$i", space = Space.HOME, categoryId = base.categories.first().id, amountCents = amount, paymentId = "cash", occurredAt = date.atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()) })
+        compose.setContent { KeevoTheme("dark") { Surface { ReportsScreen(ledger, {}, {}) } } }
+        compose.onAllNodesWithText(Money.format(1000L)).onFirst().assertIsDisplayed()
+        compose.onNodeWithText("Ano").performClick()
+        val yearSum = values.filter { it.first.year == month.year }.sumOf { it.second }
+        compose.onAllNodesWithText(Money.format(yearSum)).onFirst().assertIsDisplayed()
+        compose.onNodeWithText("Total", substring = false).performClick()
+        compose.onAllNodesWithText(Money.format(7000L)).onFirst().assertIsDisplayed()
+        capture("reports-periods")
+        compose.onNodeWithText("Filtros").performClick()
+        compose.onNodeWithText("Período personalizado", substring = true).performClick()
+        compose.onNodeWithText("De").performTextReplacement(month.atDay(1).toString())
+        compose.onNodeWithText("Até").performTextReplacement(month.atEndOfMonth().toString())
+        compose.onNodeWithText("Aplicar filtros").performScrollTo().performClick()
+        compose.onAllNodesWithText(Money.format(1000L)).onFirst().assertIsDisplayed()
+    }
+    @Test fun `merchant selector searches and returns new station with preserved identity`() {
+        var selected: Merchant? = null
+        val state = androidx.compose.runtime.mutableStateOf(initialLedger().copy(merchants = listOf(Merchant(id = "known", name = "Posto cadastrado", kind = MerchantKind.STATION))))
+        compose.setContent { KeevoTheme("light") { MerchantPicker(state.value, true, false, {}, { selected = it }, { candidate, onSaved -> val (changed, saved) = EntryContext.upsertMerchant(state.value, candidate); state.value = changed; onSaved(saved) }) } }
+        compose.onNodeWithContentDescription("Pesquisar postos").performTextInput("inexistente")
+        compose.onNodeWithText("Nenhum resultado").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pesquisar postos").performTextClearance()
+        compose.onNodeWithText("Posto cadastrado").assertIsDisplayed()
+        capture("merchant-picker")
+        compose.onNodeWithText("Novo posto").performClick()
+        compose.onNodeWithText("Nome").performTextInput("Posto cadastrado")
+        compose.onNodeWithText("Salvar estabelecimento").performClick()
+        compose.runOnIdle { assertEquals("known", selected?.id); assertEquals(1, state.value.merchants.size) }
+    }
+    @Test fun `historical missing payment is displayed rather than inferred`() {
+        val base = EntryPayments.ensureMissing(initialLedger())
+        val ledger = base.copy(expenses = listOf(Expense(space = Space.HOME, categoryId = base.categories.first().id, amountCents = 1500, paymentId = EntryPayments.missingId)))
+        compose.setContent { KeevoTheme("dark") { HistoryScreen(ledger, {}, {}, {}, {}) } }
+        compose.onNodeWithText("Não informado").assertIsDisplayed()
+        compose.onNodeWithText("Dinheiro").assertDoesNotExist()
     }
     private fun capture(name: String) {
         val target = File("build/keevo-screenshots/$name.png")

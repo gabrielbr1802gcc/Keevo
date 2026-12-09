@@ -81,16 +81,42 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
     var metric by rememberSaveable { mutableStateOf("amount") }
     var presetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
-    val selected = remember(ledger) { Reports.select(ledger, ledger.filters) }
-    val rows = remember(ledger, grouping, metric) { if (grouping == "procedures") AutomotiveMetrics.procedureTotals(selected) else Reports.group(ledger, selected, grouping, metric == "frequency") }
+    var range by rememberSaveable { mutableStateOf(ReportRange.MONTH) }
+    var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var customDates by rememberSaveable { mutableStateOf(false) }
+    var customFrom by rememberSaveable { mutableStateOf("") }
+    var customUntil by rememberSaveable { mutableStateOf("") }
+    var detailsOpen by remember { mutableStateOf(false) }
+    val selection = ReportPeriod(range, YearMonth.parse(month))
+    val activeFilters = if (customDates) ledger.filters.copy(from = customFrom, until = customUntil) else selection.filters(ledger.filters)
+    val reportLedger = ledger.copy(filters = activeFilters)
+    val selected = remember(ledger, activeFilters) { Reports.select(ledger, activeFilters) }
+    val rows = remember(ledger, activeFilters, grouping, metric) { if (grouping == "procedures") AutomotiveMetrics.procedureTotals(selected) else Reports.group(ledger, selected, grouping, metric == "frequency") }
     val max = rows.maxOfOrNull { it.second } ?: 1L
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 110.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { Heading("Entenda seus gastos", "Escolha o que entra na conta.") }
-        item { SummaryCard(ledger, selected) }
+        item { Text("Relatórios", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(ReportRange.MONTH to "Mês", ReportRange.YEAR to "Ano", ReportRange.TOTAL to "Total").forEach { (value, label) ->
+                    FilterChip(selected = !customDates && range == value, onClick = { range = value; customDates = false }, label = { Text(label) }, modifier = Modifier.weight(1f))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!customDates && range != ReportRange.TOTAL) IconButton(onClick = { month = selection.move(-1).month.toString() }) { Icon(Icons.Rounded.ChevronLeft, if (range == ReportRange.MONTH) "Mês anterior" else "Ano anterior") }
+                Text(if (customDates) period(activeFilters) else when(range) { ReportRange.MONTH -> selection.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("pt-BR"))); ReportRange.YEAR -> selection.month.year.toString(); ReportRange.TOTAL -> "Todo o histórico" }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (!customDates && range != ReportRange.TOTAL) IconButton(onClick = { month = selection.move(1).month.toString() }) { Icon(Icons.Rounded.ChevronRight, if (range == ReportRange.MONTH) "Próximo mês" else "Próximo ano") }
+                TextButton(onClick = { detailsOpen = true }) { Text("Filtros") }
+            }
+        }
+        item { SummaryCard(reportLedger, selected) }
         if (ledger.filters.space == Space.CAR) item { val summary = AutomotiveMetrics.calculate(ledger, selected); Text(listOfNotNull(summary.distance?.let { "$it ${summary.distanceUnit?.symbol} observados" }, summary.economy?.let { "$it ${summary.distanceUnit?.symbol}/L em intervalos completos" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
-        item { OutlinedButton(onClick = onFilter, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Tune, null); Text(" Período e itens incluídos") } }
-        item { Choice("Agrupar por", grouping, listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento", "procedures" to "Procedimentos"), { grouping = it; if (it == "procedures") metric = "amount" }) }
-        if (grouping != "procedures") item { Choice("Comparar", metric, listOf("amount" to "Valor gasto", "frequency" to "Quantidade de compras"), { metric = it }) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val groups = listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento", "procedures" to "Procedimentos")
+                CompactPicker("Agrupar por", groups.first { it.first == grouping }.second, Icons.Rounded.BarChart, groups, { grouping = it; if (it == "procedures") metric = "amount" }, Modifier.weight(1f))
+                if (grouping != "procedures") CompactPicker("Comparar", if (metric == "amount") "Valor gasto" else "Quantidade de compras", Icons.Rounded.CompareArrows, listOf("amount" to "Valor gasto", "frequency" to "Quantidade de compras"), { metric = it }, Modifier.weight(1f))
+            }
+        }
         item { Text(if (grouping == "month") "Evolução no período" else "Distribuição dos lançamentos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (rows.isEmpty()) item { EmptyState("Ainda sem dados", "Seus relatórios aparecem depois dos primeiros lançamentos.") }
         items(rows) { (name, value) ->
@@ -102,29 +128,48 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
                 RoundedChartBar(if (max == 0L) 0f else value.toFloat() / max.toFloat(), if (metric == "frequency") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
             }
         }
-        item { Text("${period(ledger.filters)} · Horário local do dispositivo. Exclusões não entram no cálculo. Estornos e conversão de moedas ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text("${period(activeFilters)} · Horário local do dispositivo. Exclusões não entram no cálculo. Estornos e conversão de moedas ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item { OutlinedButton(onClick = { presetName = ""; presetDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configuração do relatório") } }
         if (ledger.presets.isNotEmpty()) item { Heading("Relatórios salvos") }
         items(ledger.presets, key = { "preset-${it.id}" }) { preset ->
             Card { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { grouping = preset.grouping; metric = preset.metric; update { it.copy(filters = preset.filters) } }, modifier = Modifier.weight(1f)) { Text(preset.name) }
+                TextButton(onClick = { grouping = preset.grouping; metric = preset.metric
+                    val from = preset.filters.from.takeIf(String::isNotBlank)?.let(LocalDate::parse)
+                    val until = preset.filters.until.takeIf(String::isNotBlank)?.let(LocalDate::parse)
+                    customDates = true; customFrom = preset.filters.from; customUntil = preset.filters.until
+                    if (from == null && until == null) { range = ReportRange.TOTAL; customDates = false }
+                    else if (from != null && until != null) {
+                        val first = YearMonth.from(from)
+                        if (from == first.atDay(1) && until == first.atEndOfMonth()) { range = ReportRange.MONTH; month = first.toString(); customDates = false }
+                        else if (from == LocalDate.of(from.year, 1, 1) && until == LocalDate.of(from.year, 12, 31)) { range = ReportRange.YEAR; month = first.toString(); customDates = false }
+                    }
+                    update { it.copy(filters = preset.filters) } }, modifier = Modifier.weight(1f)) { Text(preset.name) }
                 IconButton(onClick = { update { it.copy(presets = it.presets.filterNot { p -> p.id == preset.id }) } }) { Icon(Icons.Rounded.DeleteOutline, "Excluir relatório salvo") }
             } }
         }
         item { Text("Em preparação: exportação CSV e sincronização opcional.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Salvar relatório") }, text = { TextEntry(presetName, { presetName = it.take(120) }, "Nome") }, confirmButton = { TextButton(enabled = presetName.isNotBlank(), onClick = { update { it.copy(presets = it.presets + ReportPreset(name = presetName.trim(), filters = ledger.filters, grouping = grouping, metric = metric)) }; presetDialog = false }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { presetDialog = false }) { Text("Cancelar") } })
+    if (detailsOpen) FilterEditor(reportLedger, { detailsOpen = false }, showDates = false, customPeriod = true) { chosen ->
+        if (chosen.from != activeFilters.from || chosen.until != activeFilters.until) { customDates = true; customFrom = chosen.from; customUntil = chosen.until }
+        update { it.copy(filters = chosen.copy(from = it.filters.from, until = it.filters.until)) }
+        detailsOpen = false
+    }
+    if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Salvar relatório") }, text = { TextEntry(presetName, { presetName = it.take(120) }, "Nome") }, confirmButton = { TextButton(enabled = presetName.isNotBlank(), onClick = { update { it.copy(presets = it.presets + ReportPreset(name = presetName.trim(), filters = activeFilters, grouping = grouping, metric = metric)) }; presetDialog = false }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { presetDialog = false }) { Text("Cancelar") } })
 }
 
-@Composable fun FilterEditor(ledger: Ledger, onClose: () -> Unit, onApply: (Filters) -> Unit) {
+@Composable fun FilterEditor(ledger: Ledger, onClose: () -> Unit, showDates: Boolean = true, customPeriod: Boolean = false, onApply: (Filters) -> Unit) {
     var filters by remember { mutableStateOf(ledger.filters) }
     var error by remember { mutableStateOf("") }
     FullPage("Filtros", onClose, actions = { TextButton(onClick = { filters = Filters(space = ledger.preferences.defaultSpace) }) { Text("Limpar") } }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             ScopeChips(filters.space) { filters = filters.copy(space = it, categoryIds = emptySet(), vehicleIds = emptySet()) }
-            Text("Datas inclusivas · formato AAAA-MM-DD. Deixe vazio para não limitar.", style = MaterialTheme.typography.bodySmall)
-            TextEntry(filters.from, { filters = filters.copy(from = it) }, "De")
-            TextEntry(filters.until, { filters = filters.copy(until = it) }, "Até")
+            if (customPeriod && !showDates) FoldSection("Período personalizado") {
+                TextEntry(filters.from, { filters = filters.copy(from = it) }, "De", supporting = "AAAA-MM-DD")
+                TextEntry(filters.until, { filters = filters.copy(until = it) }, "Até", supporting = "AAAA-MM-DD")
+            }
+            if (showDates) Text("Datas inclusivas · formato AAAA-MM-DD. Deixe vazio para não limitar.", style = MaterialTheme.typography.bodySmall)
+            if (showDates) TextEntry(filters.from, { filters = filters.copy(from = it) }, "De")
+            if (showDates) TextEntry(filters.until, { filters = filters.copy(until = it) }, "Até")
             Text("Sem opções marcadas = incluir todas.", color = MaterialTheme.colorScheme.primary)
             MultiFilter("Categorias", ledger.categories.filter { filters.space == null || it.space == filters.space }.map { it.id to "${it.group} · ${it.name}${if (it.archived) " (arquivada)" else ""}" }, filters.categoryIds) { filters = filters.copy(categoryIds = it) }
             MultiFilter("Pagamentos", ledger.payments.map { it.id to it.label }, filters.paymentIds) { filters = filters.copy(paymentIds = it) }

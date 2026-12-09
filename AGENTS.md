@@ -84,3 +84,13 @@ Estas decisões substituem a organização anterior dos formulários e headers:
 - Pesquisa é local, tolerante a acentos/caixa e intersecta a seleção normal de contexto, veículo e filtros. Reutilizar timeline e indicadores; não criar histórico paralelo.
 - Importação mantém originais privados. Frações de centavo externas são normalizadas HALF_UP e sinalizadas na prévia, preservando o total original nos metadados. Derivação elegível usa o total monetário normalizado, nunca divisão por zero ou regra universal.
 - Usuário autorizou commit, push e release 0.3.1 após testes e revisão de privacidade do código/APK. Nenhuma referência, registro real, backup, banco ou segredo pode ser publicado.
+
+## Refinamento contextual após 0.3.1
+
+- Combustíveis de novos abastecimentos vêm exclusivamente de fuelIds do veículo, excluindo arquivados. Cadastro antigo sem configuração exige seleção explícita em Configurações → Veículos; não inferir lista universal ou configuração por apelido. Combustível histórico incompatível continua legível e preservado na edição, sem virar opção de novos lançamentos.
+- Novos abastecimentos reaproveitam combustível compatível, motorista ativo e posto do abastecimento anterior do mesmo veículo, ordenado pela data do evento. Trocar veículo atualiza padrões contextuais, preservando escolhas manuais válidas. Nenhum dado existente é atualizado por esse preenchimento.
+- Não mostrar desconto no abastecimento. Manter discountCents e metadados históricos ao editar, importar e fazer backup.
+- Pagamento é opcional. Reutilizar o marcador unknown-import com PaymentType.UNKNOWN para ausência, sem migração ou exclusão. Exibir Não informado no campo/histórico, omitir ausência do menu de opções e oferecer limpar. Não confundir métodos importados de nome conhecido com ausência só por terem tipo UNKNOWN.
+- Postos e estabelecimentos usam a mesma tela dedicada, com pesquisa, uso mais recente, seleção e cadastro no próprio fluxo. Reutilizar MerchantEditor e identidade composta existente; filiais distintas não são fundidas apenas pelo nome. ID selecionado tem precedência na persistência.
+- Relatórios priorizam Mês/Ano/Total, com navegação compacta. Derivar datas sobre os filtros de contexto/itens existentes, sem alterar silenciosamente o período do histórico. Períodos personalizados continuam disponíveis em seção recolhida dos filtros, e presets antigos permanecem utilizáveis. Manter gráficos e métricas existentes.
+- Entrega atual autoriza commit e push na branch existente após testes e revisão de privacidade. Não alterar versão ou publicar nova release sem pedido específico. References permanece privada, inclusive dados usados em estudos semânticos locais.

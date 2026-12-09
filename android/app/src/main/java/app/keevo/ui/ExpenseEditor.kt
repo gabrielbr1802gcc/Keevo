@@ -60,32 +60,40 @@ private suspend fun locate(context: Context): Location = withTimeout(20_000) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable fun ExpenseEditor(ledger: Ledger, existing: Expense?, onClose: () -> Unit, onSave: (Expense, String) -> Unit, onDelete: (String) -> Unit, onPayment: (PaymentMethod) -> Unit = {}, onManage: (String) -> Unit = {}, initialKind: EntryKind? = null, saving: Boolean = false, saveMessage: String? = null) {
+@Composable fun ExpenseEditor(ledger: Ledger, existing: Expense?, onClose: () -> Unit, onSave: (Expense, String) -> Unit, onDelete: (String) -> Unit, onPayment: (PaymentMethod) -> Unit = {}, onManage: (String) -> Unit = {}, initialKind: EntryKind? = null, saving: Boolean = false, saveMessage: String? = null, onMerchant: (Merchant, (Merchant) -> Unit) -> Unit = { merchant, selected -> selected(merchant) }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val kind by rememberSaveable { mutableStateOf(existing?.let { kindOf(ledger, it) } ?: initialKind ?: EntryKind.HOME) }
     val space = if (kind in listOf(EntryKind.FUEL, EntryKind.SERVICE)) Space.CAR else Space.HOME
     val group = when (kind) { EntryKind.FOOD -> "Alimentação"; EntryKind.OTHER -> "Outras"; EntryKind.HOME -> "Contas da casa"; else -> "Carro" }
     var categoryId by rememberSaveable { mutableStateOf(existing?.categoryId ?: ledger.categories.firstOrNull { it.space == space && it.group == group && !it.archived && (kind != EntryKind.FUEL || it.name == "Combustível") && (kind != EntryKind.SERVICE || it.name == "Manutenção") }?.id ?: "") }
-    var paymentId by rememberSaveable { mutableStateOf(existing?.paymentId ?: ledger.expenses.sortedByDescending { it.createdAt }.firstOrNull { e -> e.space == space && ledger.payments.any { it.id == e.paymentId && !it.archived } }?.paymentId ?: ledger.payments.firstOrNull { !it.archived }?.id ?: "") }
-    var vehicleId by rememberSaveable { mutableStateOf(existing?.vehicleId ?: ledger.preferences.selectedVehicleId ?: ledger.vehicles.firstOrNull { !it.archived }?.id ?: "") }
+    val initialVehicle = existing?.vehicleId ?: ledger.preferences.selectedVehicleId ?: ledger.vehicles.firstOrNull { !it.archived }?.id.orEmpty()
+    val defaults = remember { EntryContext.defaults(ledger, initialVehicle) }
+    val defaultMerchant = defaults.merchant.takeIf { existing == null && kind == EntryKind.FUEL }
+    var paymentId by rememberSaveable { mutableStateOf(existing?.paymentId ?: EntryPayments.missingId) }
+    var vehicleId by rememberSaveable { mutableStateOf(initialVehicle) }
     var amount by rememberSaveable { mutableStateOf(existing?.let { Money.input(it.amountCents) } ?: "") }
-    var merchant by rememberSaveable { mutableStateOf(existing?.merchantId?.let { id -> ledger.merchants.find { it.id == id }?.name } ?: "") }
+    var merchant by rememberSaveable { mutableStateOf(existing?.merchantId?.let { id -> ledger.merchants.find { it.id == id }?.name } ?: defaultMerchant?.name.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(existing?.note ?: "") }
-    var place by rememberSaveable { mutableStateOf(existing?.place ?: "") }
+    var place by rememberSaveable { mutableStateOf(existing?.place ?: defaultMerchant?.address.orEmpty()) }
     var time by rememberSaveable(stateSaver = Saver<LocalDateTime, String>(save = { it.toString() }, restore = { LocalDateTime.parse(it) })) { mutableStateOf(existing?.let { OffsetDateTime.parse(it.occurredAt).atZoneSameInstant(ZoneId.of(it.zoneId)).toLocalDateTime() } ?: LocalDateTime.now()) }
     var timeKnown by rememberSaveable { mutableStateOf(existing?.timeKnown ?: true) }
-    var latitude by rememberSaveable { mutableStateOf(existing?.latitude) }
-    var longitude by rememberSaveable { mutableStateOf(existing?.longitude) }
+    var latitude by rememberSaveable { mutableStateOf(existing?.latitude ?: defaultMerchant?.latitude) }
+    var longitude by rememberSaveable { mutableStateOf(existing?.longitude ?: defaultMerchant?.longitude) }
     var liters by rememberSaveable { mutableStateOf(existing?.fuelLiters?.replace('.', ',') ?: "") }
     var price by rememberSaveable { mutableStateOf(existing?.unitPrice?.replace('.', ',') ?: existing?.let { Money.perLiter(it) } ?: "") }
     var sources by rememberSaveable { mutableStateOf(if (existing?.fuelLiters != null) listOf("VOLUME", "TOTAL") else emptyList<String>()) }
     var odometer by rememberSaveable { mutableStateOf(existing?.odometer?.replace('.', ',') ?: "") }
-    var fuelType by rememberSaveable { mutableStateOf(existing?.fuelType?.ifBlank { "Gasolina" } ?: ledger.expenses.lastOrNull { it.vehicleId == vehicleId && it.fuelLiters != null }?.fuelType?.ifBlank { "Gasolina" } ?: "Gasolina") }
-    var driverId by rememberSaveable { mutableStateOf(existing?.driverId ?: ledger.preferences.defaultDriverId ?: "") }
+    var fuelType by rememberSaveable { mutableStateOf(existing?.fuelType ?: defaults.fuel?.name.orEmpty()) }
+    var selectedFuelId by rememberSaveable { mutableStateOf(existing?.fuelId ?: defaults.fuel?.id.orEmpty()) }
+    var driverId by rememberSaveable { mutableStateOf(existing?.driverId ?: if (kind == EntryKind.FUEL) defaults.driverId.orEmpty() else ledger.preferences.defaultDriverId.orEmpty()) }
+    var fuelEdited by rememberSaveable { mutableStateOf(false) }
+    var driverEdited by rememberSaveable { mutableStateOf(false) }
+    var merchantEdited by rememberSaveable { mutableStateOf(false) }
+    var defaultsVehicle by rememberSaveable { mutableStateOf(initialVehicle) }
     var reasonId by rememberSaveable { mutableStateOf(existing?.reasonId ?: "") }
     var discount by rememberSaveable { mutableStateOf(existing?.discountCents?.takeIf { it > 0 }?.let(Money::input).orEmpty()) }
-    var merchantId by rememberSaveable { mutableStateOf(existing?.merchantId) }
+    var merchantId by rememberSaveable { mutableStateOf(existing?.merchantId ?: defaultMerchant?.id) }
     var itemDrafts by rememberSaveable { mutableStateOf(existing?.serviceItems?.map { listOf(it.id, it.serviceTypeId.orEmpty(), it.name, Money.input(it.amountCents), it.sourceId.orEmpty()) } ?: emptyList<List<String>>()) }
     val itemTotal = runCatching { itemDrafts.fold(0L) { a, item -> Math.addExact(a, Money.parseNonNegative(item[3])) } }.getOrNull()
     var fullTank by rememberSaveable { mutableStateOf(existing?.fullTank ?: false) }
@@ -109,17 +117,24 @@ private suspend fun locate(context: Context): Location = withTimeout(20_000) {
 
         }
     }
-    fun requestPosition() { scope.launch { locating = true; try { val location = locate(context); latitude = location.latitude; longitude = location.longitude; error = "" } catch (_: Exception) { error = "Não foi possível obter a localização. Você pode salvar sem ela." } finally { locating = false } } }
+    fun requestPosition() { scope.launch { locating = true; try { val location = locate(context); latitude = location.latitude; longitude = location.longitude; merchantEdited = true; error = "" } catch (_: Exception) { error = "Não foi possível obter a localização. Você pode salvar sem ela." } finally { locating = false } } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result -> if (result.values.any { it }) requestPosition() else error = "Localização não autorizada. Você pode salvar sem ela." }
     val categories = ledger.categories.filter { it.space == space && it.group == group && (!it.archived || it.id == existing?.categoryId) }
-    val payments = ledger.payments.filter { !it.archived || it.id == existing?.paymentId }
     val vehicles = ledger.vehicles.filter { !it.archived || it.id == existing?.vehicleId }
     LaunchedEffect(kind, categories) {
         if (existing == null && kind == EntryKind.FUEL) categoryId = categories.firstOrNull { it.name == "Combustível" }?.id ?: categories.firstOrNull()?.id ?: ""
         else if (categories.none { it.id == categoryId }) categoryId = categories.firstOrNull { kind != EntryKind.SERVICE || it.name == "Manutenção" }?.id ?: categories.firstOrNull()?.id ?: ""
     }
     LaunchedEffect(vehicles) { if (vehicles.none { it.id == vehicleId }) vehicleId = vehicles.firstOrNull()?.id ?: "" }
-    LaunchedEffect(payments) { if (payments.none { it.id == paymentId }) paymentId = payments.firstOrNull()?.id ?: "" }
+    LaunchedEffect(vehicleId, ledger.vehicles, ledger.fuels, ledger.drivers) {
+        if (kind == EntryKind.FUEL && (existing == null || vehicleId != defaultsVehicle)) {
+            val next = EntryContext.defaults(ledger, vehicleId)
+            if (!fuelEdited || EntryContext.compatibleFuels(ledger, vehicleId).none { it.id == selectedFuelId }) { selectedFuelId = next.fuel?.id.orEmpty(); fuelType = next.fuel?.name.orEmpty() }
+            if (!driverEdited) driverId = next.driverId.orEmpty()
+            if (!merchantEdited) { merchantId = next.merchant?.id; merchant = next.merchant?.name.orEmpty(); place = next.merchant?.address.orEmpty(); latitude = next.merchant?.latitude; longitude = next.merchant?.longitude }
+            defaultsVehicle = vehicleId
+        }
+    }
     var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(saving) { if (!saving) { if (submitted) error = saveMessage ?: "Não foi possível salvar. Tente novamente."; submitted = false } }
     val bringers = remember { listOf("top", "items", "fuel", "amount", "odometer", "options").associateWith { BringIntoViewRequester() } }
@@ -132,19 +147,19 @@ private suspend fun locate(context: Context): Location = withTimeout(20_000) {
         if (saving || submitted) return
         try {
             require(categoryId.isNotEmpty()) { "Cadastre uma categoria nos ajustes." }
-            require(paymentId.isNotEmpty()) { "Cadastre uma forma de pagamento." }
             require(space != Space.CAR || vehicleId.isNotEmpty()) { "Cadastre um veículo em Configurações → Veículos." }
-            require(kind != EntryKind.FUEL || ledger.fuels.find { it.name == fuelType }?.unit.let { it == null || it == FuelUnit.LITER }) { "Unidade de combustível ainda não suportada." }
+            val historicFuel = existing != null && vehicleId == existing.vehicleId && fuelType == existing.fuelType && !fuelEdited
+            require(kind != EntryKind.FUEL || historicFuel || EntryContext.compatibleFuels(ledger, vehicleId).any { it.id == selectedFuelId && it.unit == FuelUnit.LITER }) { "Configure e selecione um combustível líquido compatível em Configurações → Veículos." }
 
             val zone = ZoneId.of(existing?.zoneId ?: ZoneId.systemDefault().id)
             val candidate = Expense(id = existing?.id ?: newId(), space = space, categoryId = categoryId, amountCents = if (kind == EntryKind.SERVICE && itemDrafts.isNotEmpty()) itemTotal ?: error("Preencha os valores dos procedimentos.") else Money.parse(amount), occurredAt = ZonedDateTime.ofLocal(time, zone, existing?.let { OffsetDateTime.parse(it.occurredAt).offset }).toOffsetDateTime().toString(), zoneId = zone.id, paymentId = paymentId,
-                vehicleId = vehicleId.takeIf { space == Space.CAR }, merchantId = merchantId, driverId = driverId.takeIf { space == Space.CAR && it.isNotBlank() }, reasonId = reasonId.takeIf(String::isNotBlank), discountCents = discount.takeIf(String::isNotBlank)?.let(Money::parseNonNegative) ?: 0,
-                fuelId = ledger.fuels.find { it.name == fuelType && it.unit == FuelUnit.LITER }?.id.takeIf { kind == EntryKind.FUEL }, distanceUnit = vehicles.find { it.id == vehicleId }?.distanceUnit ?: DistanceUnit.KM,
+                vehicleId = vehicleId.takeIf { space == Space.CAR }, merchantId = merchantId, driverId = driverId.takeIf { space == Space.CAR && it.isNotBlank() }, reasonId = reasonId.takeIf(String::isNotBlank), discountCents = if (kind == EntryKind.FUEL) existing?.discountCents ?: 0 else discount.takeIf(String::isNotBlank)?.let(Money::parseNonNegative) ?: 0,
+                fuelId = if (kind != EntryKind.FUEL) null else if (historicFuel) existing?.fuelId else selectedFuelId, distanceUnit = vehicles.find { it.id == vehicleId }?.distanceUnit ?: DistanceUnit.KM,
                 serviceItems = if (kind == EntryKind.SERVICE) itemDrafts.map { ServiceItem(id = it[0], serviceTypeId = it[1].takeIf(String::isNotBlank), name = it[2], amountCents = Money.parseNonNegative(it[3]), sourceId = it[4].takeIf(String::isNotBlank)) } else emptyList(),
                 externalSource = existing?.externalSource, timeKnown = timeKnown, note = note.trim(), place = place.trim(), latitude = latitude, longitude = longitude,
-                fuelLiters = liters.replace(',', '.').takeIf { kind == EntryKind.FUEL }, odometer = odometer.replace(',', '.').takeIf { space == Space.CAR && it.isNotBlank() }, fuelType = if (kind == EntryKind.FUEL) fuelType else "", fullTank = kind == EntryKind.FUEL && fullTank == true,
+                fuelUnit = existing?.fuelUnit ?: FuelUnit.LITER, fuelLiters = liters.replace(',', '.').takeIf { kind == EntryKind.FUEL }, odometer = odometer.replace(',', '.').takeIf { space == Space.CAR && it.isNotBlank() }, fuelType = if (kind == EntryKind.FUEL) fuelType else "", fullTank = kind == EntryKind.FUEL && fullTank == true,
                 unitPrice = price.replace(',', '.').takeIf { kind == EntryKind.FUEL && it.isNotBlank() }, missedPrevious = kind == EntryKind.FUEL && missed, entryKind = kind, importKey = existing?.importKey, createdAt = existing?.createdAt ?: now())
-            Backups.validate(ledger.copy(expenses = ledger.expenses.filterNot { it.id == candidate.id } + candidate))
+            Backups.validate((if (candidate.paymentId == EntryPayments.missingId) EntryPayments.ensureMissing(ledger) else ledger).copy(expenses = ledger.expenses.filterNot { it.id == candidate.id } + candidate))
             submitted = true
             onSave(candidate, merchant)
         } catch (e: Exception) {
@@ -184,11 +199,10 @@ private suspend fun locate(context: Context): Location = withTimeout(20_000) {
                     val vehicleUnit = vehicles.find { it.id == vehicleId }?.distanceUnit ?: DistanceUnit.KM
                     val lastKm = Reminders.odometerBefore(ledger, vehicleId, time, existing?.id, ZoneId.of(existing?.zoneId ?: ZoneId.systemDefault().id))?.let { java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("pt-BR")).format(it) }
                     OutlinedTextField(odometer, { odometer = it.take(16) }, placeholder = { Text("Hodômetro (${vehicleUnit.symbol})") }, leadingIcon = { Icon(Icons.Rounded.Speed, null) }, modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus.getValue("odometer")).bringIntoViewRequester(bringers.getValue("odometer")).semantics { contentDescription = "Hodômetro (${vehicleUnit.symbol})" }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), supportingText = lastKm?.let { { Text("Último: $it ${vehicleUnit.symbol}", style = MaterialTheme.typography.labelSmall) } })
-                    val compatible = vehicles.find { it.id == vehicleId }?.fuelIds.orEmpty()
-                    val catalog = ledger.fuels.filter { !it.archived || it.id == existing?.fuelId }.sortedBy { if (it.id in compatible) 0 else 1 }
-                    CompactPicker("Combustível", fuelType, Icons.Rounded.LocalGasStation, (catalog.map { it.name to "${it.name} · ${it.unit.symbol}" } + (fuelType to fuelType)).distinctBy { it.first }, { fuelType = it }, Modifier.fillMaxWidth())
-                    val selectedFuel = catalog.find { it.name == fuelType }
-                    if (selectedFuel != null && selectedFuel.unit != FuelUnit.LITER) Text("Esta unidade está no catálogo, mas lançamentos e médias ainda não são suportados. Selecione um combustível líquido.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    val catalog = EntryContext.compatibleFuels(ledger, vehicleId)
+                    CompactPicker("Combustível", fuelType.ifBlank { "Selecionar combustível" }, Icons.Rounded.LocalGasStation, catalog.map { it.id to "${it.name} · ${it.unit.symbol}" }, { id -> val fuel = catalog.first { it.id == id }; selectedFuelId = id; fuelType = fuel.name; fuelEdited = true }, Modifier.fillMaxWidth())
+                    if (catalog.isEmpty()) TextButton(onClick = { onManage("vehicles") }) { Text("Configurar combustíveis do veículo") }
+                    if (catalog.find { it.id == selectedFuelId }?.unit?.let { it != FuelUnit.LITER } == true) Text("Lançamentos nesta unidade ainda não são suportados.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Box(Modifier.bringIntoViewRequester(bringers.getValue("fuel"))) { FuelInputRow(price, liters, amount, ::changeFuel, fieldFocus) }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text("Tanque cheio", Modifier.weight(1f))
@@ -210,35 +224,29 @@ private suspend fun locate(context: Context): Location = withTimeout(20_000) {
                     if (kind == EntryKind.SERVICE && itemDrafts.isNotEmpty()) Text("Total: ${itemTotal?.let(Money::format) ?: "preencha os procedimentos"}", style = MaterialTheme.typography.titleMedium)
                     else OutlinedTextField(amount, { amount = it.take(16) }, label = { Text("Valor (R$)") }, modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus.getValue("amount")).bringIntoViewRequester(bringers.getValue("amount")), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 }
-                Box {
-                if (kind != EntryKind.FUEL) TextEntry(merchant, { merchant = it.take(120); merchantId = null }, "Estabelecimento (opcional)")
-                else OutlinedTextField(merchant, { merchant = it.take(120); merchantId = null }, label = { Text(if (kind == EntryKind.FUEL) "Posto (opcional)" else "Estabelecimento (opcional)") }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null) }, trailingIcon = if (kind == EntryKind.FUEL) { { IconButton(onClick = { stationPicker = true }) { Icon(Icons.Rounded.ExpandMore, "Selecionar posto") } } } else null, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    DropdownMenu(stationPicker, { stationPicker = false }) {
-                        val stations = ledger.merchants.filter { !it.archived && it.kind == MerchantKind.STATION }
-                        if (stations.isEmpty()) DropdownMenuItem(text = { Text("Nenhum posto cadastrado") }, enabled = false, onClick = {})
-                        stations.forEach { station -> DropdownMenuItem(text = { Column { Text(station.name); if (station.address.isNotBlank()) Text(station.address, style = MaterialTheme.typography.labelSmall) } }, onClick = { merchant = station.name; merchantId = station.id; place = station.address; latitude = station.latitude; longitude = station.longitude; stationPicker = false }) }
-                    }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                OutlinedButton(onClick = { stationPicker = true }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+                    Icon(Icons.Rounded.LocationOn, null); Spacer(Modifier.width(8.dp)); Text(merchant.ifBlank { if (kind == EntryKind.FUEL) "Posto (opcional)" else "Estabelecimento (opcional)" }, Modifier.weight(1f)); Icon(Icons.Rounded.ChevronRight, if (kind == EntryKind.FUEL) "Selecionar posto" else "Selecionar estabelecimento")
                 }
-
-                ledger.merchants.filter { !it.archived && merchant.isNotBlank() && it.name.contains(merchant, true) && it.id != merchantId }.take(4).forEach { suggestion -> TextButton(onClick = { merchant = suggestion.name; merchantId = suggestion.id; place = suggestion.address; latitude = suggestion.latitude; longitude = suggestion.longitude }) { Text(suggestion.name + suggestion.address.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()) } }
+                if (merchant.isNotBlank()) IconButton(onClick = { merchantEdited = true; merchant = ""; merchantId = null; place = ""; latitude = null; longitude = null }) { Icon(Icons.Rounded.Close, "Limpar local") }
+                }
                 if (space == Space.CAR) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val drivers = ledger.drivers.filter { !it.archived || it.id == existing?.driverId }
-                        CompactPicker("Motorista", compactDriverName(drivers, driverId), Icons.Rounded.PersonOutline, listOf("" to "Nenhum") + drivers.map { it.id to it.name }, { driverId = it }, Modifier.weight(1f), onManage = { onManage("drivers") })
-                        val payment = payments.find { it.id == paymentId }
-                        CompactPicker("Pagamento", compactPayment(payment), paymentIcon(payment), payments.map { it.id to it.label }, { paymentId = it }, Modifier.weight(1f))
+                        CompactPicker("Motorista", compactDriverName(drivers, driverId), Icons.Rounded.PersonOutline, listOf("" to "Nenhum") + drivers.map { it.id to it.name }, { driverId = it; driverEdited = true }, Modifier.weight(1f), onManage = { onManage("drivers") })
+                        PaymentPicker(ledger, paymentId, { paymentId = it }, Modifier.weight(1f))
                     }
                 }
                 TextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) { Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null); Text(if (advanced) " Menos opções" else " Mais opções") }
                 if (advanced) {
                     Spacer(Modifier.bringIntoViewRequester(bringers.getValue("options")))
-                    if (space != Space.CAR) Choice("Pagamento", paymentId, payments.map { it.id to it.label }, { paymentId = it })
-                    DecimalEntry(discount, { discount = it }, "Desconto já incluído no total (R$, opcional)")
+                    if (space != Space.CAR) PaymentPicker(ledger, paymentId, { paymentId = it }, Modifier.fillMaxWidth())
+                    if (kind != EntryKind.FUEL) DecimalEntry(discount, { discount = it }, "Desconto já incluído no total (R$, opcional)")
                     Choice("Motivo (opcional)", reasonId, listOf("" to "Nenhum") + ledger.reasons.filter { !it.archived || it.id == existing?.reasonId }.map { it.id to it.name }, { reasonId = it })
                     existing?.externalSource?.let { source -> Text("Importado do Drivvo${if (source.volumeDerived) " · volume derivado" else ""}" + source.originalDriver?.let { " · motorista de origem: $it" }.orEmpty() + source.originalPayment?.let { " · pagamento de origem: $it" }.orEmpty(), style = MaterialTheme.typography.bodySmall) }
                     if (space == Space.CAR && kind != EntryKind.FUEL) OutlinedTextField(odometer, { odometer = it.take(16) }, label = { Text("Hodômetro (${vehicles.find { it.id == vehicleId }?.distanceUnit?.symbol ?: "km"}, opcional)") }, modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus.getValue("odometer")).bringIntoViewRequester(bringers.getValue("odometer")), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (kind == EntryKind.FUEL) Toggle("Não registrei o abastecimento anterior", missed, { missed = it }, "Reinicia o cálculo para não distorcer a média.")
-                    TextEntry(place, { place = it.take(500) }, "Local / endereço (opcional)")
+                    TextEntry(place, { place = it.take(500); merchantEdited = true }, "Local / endereço (opcional)")
                     OutlinedButton(enabled = !locating, onClick = { if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) requestPosition() else permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.MyLocation, null); Text(if (locating) " Buscando…" else " Usar minha localização") }
                     if (latitude != null) { Text("Localização registrada", style = MaterialTheme.typography.bodySmall); TextButton(onClick = { latitude = null; longitude = null }) { Text("Remover localização") } }
                     OutlinedTextField(note, { note = it.take(2000) }, label = { Text("Observações (opcional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 5)
@@ -250,6 +258,7 @@ private suspend fun locate(context: Context): Location = withTimeout(20_000) {
     }
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Descartar alterações?") }, confirmButton = { TextButton(onClick = onClose) { Text("Descartar") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Continuar editando") } })
     if (delete && existing != null) AlertDialog(onDismissRequest = { delete = false }, title = { Text("Excluir lançamento?") }, text = { Text("Ele será removido do histórico e dos relatórios.") }, confirmButton = { TextButton(onClick = { onDelete(existing.id) }) { Text("Excluir") } }, dismissButton = { TextButton(onClick = { delete = false }) { Text("Cancelar") } })
+    if (stationPicker) MerchantPicker(ledger, kind == EntryKind.FUEL, saving, { stationPicker = false }, { selected -> merchantEdited = true; merchantId = selected.id; merchant = selected.name; place = selected.address; latitude = selected.latitude; longitude = selected.longitude; stationPicker = false }, onMerchant, saveMessage = saveMessage)
     if (paymentDialog) PaymentEditor(null, { paymentDialog = false }) { paymentId = it.id; onPayment(it); paymentDialog = false }
     if (vehiclePicker) AlertDialog(onDismissRequest = { vehiclePicker = false }, title = { Text("Veículo") }, text = { Column { vehicles.forEach { vehicle -> TextButton(onClick = { vehicleId = vehicle.id; vehiclePicker = false }) { Text(vehicle.name) } } } }, confirmButton = { TextButton(onClick = { vehiclePicker = false; onManage("vehicles") }) { Text("Gerenciar veículos") } })
 }

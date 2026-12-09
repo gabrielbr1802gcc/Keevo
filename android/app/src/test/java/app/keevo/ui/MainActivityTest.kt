@@ -28,8 +28,12 @@ class MainActivityTest {
         compose.onNodeWithContentDescription("Adicionar lançamento").performClick()
         compose.onNodeWithText("Casa", useUnmergedTree = true).performClick()
         compose.onNodeWithText("Valor (R$)").performTextInput("18,50")
-        compose.onNodeWithText("Estabelecimento (opcional)").performScrollTo().performTextInput("Loja de teste")
-        compose.onNodeWithContentDescription("Salvar").performClick()
+        compose.onNodeWithContentDescription("Selecionar estabelecimento").performScrollTo().performClick()
+        compose.onNodeWithText("Novo estabelecimento").performClick()
+        compose.onNodeWithText("Nome").performTextInput("Loja de teste")
+        compose.onNodeWithText("Salvar estabelecimento").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Loja de teste").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Salvar estabelecimento").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Salvar").assertIsEnabled().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Salvar").fetchSemanticsNodes().isEmpty() }
         compose.onAllNodesWithText("Loja de teste").onFirst().assertIsDisplayed()
         compose.runOnIdle {

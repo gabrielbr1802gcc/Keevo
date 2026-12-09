@@ -77,16 +77,38 @@ fun Propulsion.label() = when (this) { Propulsion.UNSPECIFIED -> "Não informado
         if (unit != FuelUnit.LITER) Text("Catálogo preparado. Lançamentos e consumo nesta unidade ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
     } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave((existing ?: Fuel(name = name.trim())).copy(name = name.trim(), category = category, unit = unit, updatedAt = now())) }) { Text("Salvar combustível") } }, dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } })
 }
-@Composable fun MerchantEditor(existing: Merchant?, defaultKind: MerchantKind, onClose: () -> Unit, onSave: (Merchant) -> Unit) {
-    var name by remember { mutableStateOf(existing?.name.orEmpty()) }; var address by remember { mutableStateOf(existing?.address.orEmpty()) }; var kind by remember { mutableStateOf(existing?.kind ?: defaultKind) }
-    var lat by remember { mutableStateOf(existing?.latitude?.toString().orEmpty()) }; var lon by remember { mutableStateOf(existing?.longitude?.toString().orEmpty()) }; var error by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onClose, title = { Text("Estabelecimento") }, text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TextEntry(name, { name = it.take(120) }, "Nome"); Choice("Tipo", kind, listOf(MerchantKind.GENERAL to "Local / estabelecimento", MerchantKind.STATION to "Posto", MerchantKind.WORKSHOP to "Oficina"), { kind = it }); TextEntry(address, { address = it.take(500) }, "Endereço (opcional)")
-        FoldSection("Coordenadas opcionais") { TextEntry(lat, { lat = it }, "Latitude"); TextEntry(lon, { lon = it }, "Longitude") }
-        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-    } }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { try {
-        val latitude = lat.takeIf(String::isNotBlank)?.replace(',', '.')?.toDouble(); val longitude = lon.takeIf(String::isNotBlank)?.replace(',', '.')?.toDouble()
-        require((latitude == null) == (longitude == null) && (latitude == null || (latitude.isFinite() && latitude in -90.0..90.0 && longitude!!.isFinite() && longitude in -180.0..180.0))) { "Coordenadas inválidas." }
-        onSave((existing ?: Merchant(name = name.trim())).copy(name = name.trim(), address = address.trim(), kind = kind, latitude = latitude, longitude = longitude, updatedAt = now()))
-    } catch (e: Exception) { error = e.message ?: "Confira as coordenadas." } }) { Text("Salvar estabelecimento") } }, dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } })
+@Composable fun MerchantEditor(existing: Merchant?, defaultKind: MerchantKind, onClose: () -> Unit, saving: Boolean = false, saveMessage: String? = null, embedded: Boolean = false, onDirtyChanged: (Boolean) -> Unit = {}, onSave: (Merchant) -> Unit) {
+    var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
+    var address by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.address.orEmpty()) }
+    var kind by remember { mutableStateOf(existing?.kind ?: defaultKind) }
+    var lat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.latitude?.toString().orEmpty()) }
+    var lon by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.longitude?.toString().orEmpty()) }
+    var error by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf(false) }
+    LaunchedEffect(name, address, kind, lat, lon) { onDirtyChanged(name != existing?.name.orEmpty() || address != existing?.address.orEmpty() || lat != existing?.latitude?.toString().orEmpty() || lon != existing?.longitude?.toString().orEmpty() || kind != (existing?.kind ?: defaultKind)) }
+    LaunchedEffect(saving) { if (!saving) { if (submitted) error = saveMessage ?: "Não foi possível salvar. Tente novamente."; submitted = false } }
+    val submit: () -> Unit = {
+        if (!saving && !submitted && name.isNotBlank()) {
+            try {
+                val latitude = lat.takeIf(String::isNotBlank)?.replace(',', '.')?.toDouble()
+                val longitude = lon.takeIf(String::isNotBlank)?.replace(',', '.')?.toDouble()
+                require((latitude == null) == (longitude == null) && (latitude == null || (latitude.isFinite() && latitude in -90.0..90.0 && longitude!!.isFinite() && longitude in -180.0..180.0))) { "Coordenadas inválidas." }
+                submitted = true
+                onSave((existing ?: Merchant(name = name.trim())).copy(name = name.trim(), address = address.trim(), kind = kind, latitude = latitude, longitude = longitude, updatedAt = now()))
+            } catch (e: Exception) { submitted = false; error = e.message ?: "Confira os dados." }
+        }
+    }
+    val fields: @Composable () -> Unit = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextEntry(name, { name = it.take(120) }, "Nome")
+            TextEntry(address, { address = it.take(500) }, "Endereço (opcional)")
+            if (!embedded) Choice("Tipo", kind, listOf(MerchantKind.GENERAL to "Local / estabelecimento", MerchantKind.STATION to "Posto", MerchantKind.WORKSHOP to "Oficina"), { kind = it })
+            FoldSection("Coordenadas opcionais") { TextEntry(lat, { lat = it }, "Latitude"); TextEntry(lon, { lon = it }, "Longitude") }
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+            if (embedded) Button(enabled = name.isNotBlank() && !saving && !submitted, onClick = submit) { Text("Salvar estabelecimento") }
+        }
+    }
+    if (embedded) fields() else AlertDialog(onDismissRequest = { if (!saving && !submitted) onClose() }, title = { Text("Estabelecimento") }, text = fields,
+        confirmButton = { TextButton(enabled = name.isNotBlank() && !saving && !submitted, onClick = submit) { Text("Salvar estabelecimento") } },
+        dismissButton = { TextButton(enabled = !saving && !submitted, onClick = onClose) { Text("Cancelar") } })
 }

@@ -16,7 +16,7 @@ Configurações tem grupos e subpáginas de preferências, veículos, motoristas
 
 Timeline compacta por mês/ano, com ligação vertical, ícones funcionais, total mensal e somente indicadores válidos. Abastecimento prioriza combustível, valor, leitura, quantidade, preço e data. Serviço mostra primeiro procedimento + quantidade dos demais e valor único. Abrir permite editar/consultar todos os procedimentos. Lembretes aparecem em lista curta no topo.
 
-Abastecimento: veículo, data/hora, hodômetro com leitura anterior pertinente à data do lançamento, combustível priorizado pelas preferências do veículo, preço/L + litros + total, tanque completo/parcial, posto e motorista opcional. Motorista e pagamento ficam lado a lado no fluxo principal. Desconto já incluído no total, observações, motivo e abastecimento omitido ficam na única seção Mais opções. O Switch de tanque cheio inicia desligado e restaura o estado na edição. Os dois últimos campos válidos editados calculam o terceiro com BigDecimal; entrada inválida não apaga valores manuais. Layout alternativo para fonte ampliada/tela estreita. GPS é opcional, pontual e solicitado pelo usuário.
+Abastecimento: veículo, data/hora, hodômetro com leitura anterior pertinente à data do lançamento, combustível restrito à lista configurada do veículo, preço/L + litros + total, tanque completo/parcial, posto e motorista opcional. Motorista e pagamento ficam lado a lado no fluxo principal. Observações, motivo e abastecimento omitido ficam na única seção Mais opções. Descontos históricos são preservados, mas não têm campo no abastecimento. O Switch de tanque cheio inicia desligado e restaura o estado na edição. Os dois últimos campos válidos editados calculam o terceiro com BigDecimal; entrada inválida não apaga valores manuais. Layout alternativo para fonte ampliada/tela estreita. GPS é opcional, pontual e solicitado pelo usuário.
 
 Serviços mantêm um evento financeiro único com procedimentos e valores individuais. A soma dos procedimentos é o total; não somar o evento novamente na distribuição por procedimento. Serviços simples antigos continuam válidos. Desconto é informação já incorporada no total/valores informados, sem subtração automática adicional.
 
@@ -47,3 +47,13 @@ Imagens de veículos/anexos, recarga elétrica/quantidades não líquidas e hor�
 Tipo fixo após o hub; retorno com confirmação quando há alterações relevantes. Check Salvar no header dos lançamentos e lembretes, sem botão inferior redundante. Erros preservam campos; envio repetido é bloqueado enquanto a gravação está pendente.
 
 Configurações possui header contextual independente, incluindo títulos e retorno nas subpáginas. Ocultar valores fica nas preferências. Pesquisa temporária pela lupa do histórico procura tipo, combustível, categoria, estabelecimento, procedimentos, observações, motorista, pagamento e identificação de veículo; comparação ignora acentos e caixa e mantém filtros/contexto/veículo. Limpar restaura a timeline normal.
+
+## Refinamento contextual em desenvolvimento
+
+Novos abastecimentos começam com combustível compatível, motorista e posto do último abastecimento do mesmo veículo. Escolhas manuais válidas não são sobrescritas ao trocar veículo. Veículos antigos sem combustíveis definidos continuam preservados; novos abastecimentos pedem configuração explícita, sem inferência automática.
+
+Postos e estabelecimentos abrem uma tela compartilhada de seleção com pesquisa e ordenação pelo uso mais recente. Criar e selecionar um local retorna ao rascunho. Identidade considera endereço/coordenadas e origem; nome igual não basta para fundir filiais.
+
+Pagamento pode ficar Não informado, inclusive ao editar registros importados. Essa ausência não aparece como opção do menu: limpar a seleção restaura o estado. Métodos conhecidos continuam disponíveis, inclusive importados cujo tipo seja UNKNOWN.
+
+Relatórios usam Mês/Ano/Total com navegação pelo período e um único acesso a filtros de itens. Totais, gráficos e métricas consomem a mesma seleção. Configurações analíticas e presets existentes continuam disponíveis; períodos personalizados ficam recolhidos nos filtros e presets existentes são preservados.

@@ -1,8 +1,8 @@
-# Estado da versão 0.3.1
+# Estado — desenvolvimento após 0.3.1
 
 ## Entrega
 
-A base existente foi preservada. Versão 0.3.1, versionCode 4. Publicação autorizada pelo usuário após revisão de privacidade do código e do APK. Esta etapa refina a base existente, sem mudar schemas.
+A base existente foi preservada. A versão distribuída continua 0.3.1, versionCode 4. Esta rodada autoriza commit/push após validação e revisão de privacidade, sem nova release ou alteração de schema.
 
 - Contexto Carro com veículo ativo persistente, card superior compacto, seletor e isolamento de histórico, relatórios, formulários e lembretes. Seleção explícita de múltiplos veículos continua disponível nos filtros.
 - Configurações agrupadas em subpáginas. Cadastro e edição de veículos e motoristas exclusivamente nessa área; formulários e importadores apenas selecionam cadastros existentes ou encaminham ao gerenciamento, mantendo o fluxo aberto.
@@ -22,18 +22,19 @@ O importador externo está no core, independente dos componentes Compose. Altera
 
 Refinamento de UX: tipos fixos após o hub; check Salvar no header, sem botão inferior; proteção contra descarte e envio repetido; Switch booleano de tanque cheio com parcial como estado inicial; posto pesquisável e motorista/pagamento na mesma linha; uma única seção Mais opções. O card do veículo mostra marca e dados conhecidos com símbolo genérico local, abrindo diretamente a página centralizada Veículos. Configurações tem header próprio, sem controles de histórico. A lupa abre busca temporária tolerante a acentos, intersectando filtros/contexto/veículo e reutilizando a timeline.
 
+Arquivos desta rodada: `EntryContext.kt`, `ReportPeriod.kt`, `MerchantPicker.kt`, `ExpenseEditor.kt`, `AutomotiveEditors.kt`, `CompactPickers.kt`, `HistoryReports.kt`, `DrivvoImportScreen.kt`, `Model.kt` e `KeevoViewModel.kt`.
+
 Arquivos principais: `HistorySearch.kt`, `CompactPickers.kt`, `AutomotiveModel.kt`, `Model.kt`, `VehicleTools.kt`, `Backup.kt`, `DrivvoJson.kt`, `DrivvoCsv.kt`, `KeevoViewModel.kt`, `AutomotiveEditors.kt`, `SettingsScreen.kt`, `VehicleHeader.kt`, `AutomotiveHistory.kt`, `ExpenseEditor.kt`, `DrivvoJsonImportScreen.kt` e `EntryHub.kt`.
 
 ## Verificação
 
-89 testes aprovados: 62 de core e 27 Android/Robolectric, sem falhas. A suíte inclui refinamentos de interface, busca, referência histórica de hodômetro, Switch completo/parcial, seleção de posto e proteção de salvamento/descarte. Lint aprovado com zero erros e 13 avisos; assembleRelease concluído. Assinatura do APK validada e comparada com a distribuição 0.3.0: mesmo certificado. Inclui migrações, backup, arquivamento, seleção persistente, isolamento de veículos, cálculos, múltiplos procedimentos, importações, deduplicação, integridade financeira, reabertura SQLite, navegação e formulários Compose. Fixtures versionadas são sintéticas. Revisão de interface por renderização Robolectric inclui tela estreita, fonte ampliada e temas claro/escuro.
+100 testes aprovados: 67 de core e 33 Android/Robolectric, sem falhas. A suíte cobre preenchimento contextual, pagamento opcional, seleção/cadastro de locais, identidade de filiais, preservação de escolhas manuais, desconto histórico e períodos Mês/Ano/Total. A suíte inclui refinamentos de interface, busca, referência histórica de hodômetro, Switch completo/parcial, seleção de posto e proteção de salvamento/descarte. Lint aprovado com zero erros e 2 avisos; assembleRelease concluído. Assinatura do APK validada e comparada com a distribuição 0.3.0: mesmo certificado. Inclui migrações, backup, arquivamento, seleção persistente, isolamento de veículos, cálculos, múltiplos procedimentos, importações, deduplicação, integridade financeira, reabertura SQLite, navegação e formulários Compose. Fixtures versionadas são sintéticas. Revisão de interface por renderização Robolectric inclui tela estreita, fonte ampliada e temas claro/escuro.
 
 Comando de validação, usando JDK 17 e dependências locais:
 
 ```sh
-JAVA_HOME=/home/codexbox/.local/share/appf-android/jdk17 \
-./android/gradlew -p android :core:test :app:testDebugUnitTest \
-  :app:lintDebug :app:assembleRelease --offline --no-daemon --continue
+cd android
+./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --offline --no-daemon --continue
 ```
 
 Os arquivos pessoais fornecidos em References foram examinados exclusivamente para semântica e validados em memória com o importador real, inclusive importação conjunta, separada, reimportação, soma de procedimentos e round-trip de backup, sem gravar seu conteúdo no banco do aplicativo, fixtures ou documentação. Os originais são diretamente compatíveis: não foi necessário gerar arquivo consolidado/convertido. A prévia informa arredondamento de frações de centavo externas; volume derivado usa o total normalizado e preserva o original nos metadados. Consulte [o procedimento de importação](importacao-drivvo.md). Não constituem validação de instalação ou uso em aparelho físico.
@@ -47,3 +48,13 @@ Combustíveis não líquidos existem no catálogo, mas abastecimentos nessas uni
 Imagem de veículo, horímetro operacional, sincronização e exportação CSV ficam para etapas futuras. Cadastro em milhas é possível, mas importadores sem unidade inequívoca recusam esse destino. Unidades de veículos com histórico não são reinterpretadas pelo editor. Rascunhos continuam durante o encaminhamento a Configurações; não foi implementada persistência geral de todos os formulários após encerramento do processo.
 
 Validação manual pendente: instalação/atualização real mantendo dados, seletores de arquivos, GPS, entrega de notificações sob restrições do fabricante e acessibilidade em dispositivos diversos. Não há celular ou emulador conectado. WorkManager não garante horário exato e usa apenas quilometragem efetivamente registrada, sem projeções de autonomia.
+
+## Rodada contextual
+
+- Combustíveis novos são restritos aos IDs configurados e ativos do veículo; sem configuração, há atalho para Veículos. Combustível histórico removido da configuração continua visível e preservado na edição, sem ser oferecido como opção nova.
+- Padrões de combustível/motorista/posto vêm do último abastecimento cronológico do mesmo veículo. Troca de veículo atualiza padrões, mantendo escolhas manuais válidas. Não há preenchimento automático de valores, volumes, hodômetro ou desconto.
+- Desconto sai da interface de abastecimento e permanece no modelo/backup/importação/edição. Pagamento fica opcional pelo marcador existente unknown-import; Não informado é apresentado, mas não listado no menu. Limpar permite retornar à ausência sem escolher outra opção.
+- Postos e estabelecimentos compartilham pesquisa, ordenação por uso recente, seleção e cadastro na mesma tela. A identidade existente prevalece; filiais distintas não são fundidas só pelo nome. A gravação do cadastro termina antes do retorno ao rascunho. Erros mantêm os campos e o retorno pede confirmação quando há alterações.
+- Relatórios oferecem Mês/Ano/Total com navegação e filtros não temporais separados. Métricas, agrupamentos e presets antigos continuam disponíveis. Datas do histórico não são sobrescritas pela troca de período nos relatórios.
+
+Decisões/limites: cadastro antigo sem fuelIds precisa de configuração explícita para novos abastecimentos; não se inventam combustíveis por propulsão ou apelido. Campos históricos incompatíveis não são convertidos. Períodos personalizados continuam disponíveis nos filtros recolhidos e nos presets. Sem migração de schema, nova dependência, backend, permissão de internet ou alteração da assinatura. A versão pública 0.3.1 permanece inalterada até pedido de nova release.

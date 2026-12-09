@@ -52,9 +52,10 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun update(success: String? = null, transform: (Ledger) -> Ledger) = operation { _ledger.value = store.update(transform); schedule(_ledger.value!!); success?.let(::notify) }
     fun saveExpense(expense: Expense, merchantName: String, onSaved: () -> Unit = {}) = operation {
-        _ledger.value = store.update { ledger ->
+        _ledger.value = store.update { current ->
+            val ledger = if (expense.paymentId == EntryPayments.missingId) EntryPayments.ensureMissing(current) else current
             val normalized = merchantName.trim().replace(Regex("\\s+"), " ")
-            val merchant = if (normalized.isEmpty()) null else expense.merchantId?.let { id -> ledger.merchants.find { it.id == id && it.name == normalized } }
+            val merchant = if (normalized.isEmpty()) null else expense.merchantId?.let { id -> ledger.merchants.find { it.id == id } }
                 ?: Automotive.findMerchant(ledger, normalized, expense.place, expense.latitude, expense.longitude)
                 ?: Merchant(name = normalized, address = expense.place, latitude = expense.latitude, longitude = expense.longitude, kind = if (expense.entryKind == EntryKind.FUEL) MerchantKind.STATION else MerchantKind.GENERAL)
             val saved = expense.copy(merchantId = merchant?.id, updatedAt = now())
@@ -138,6 +139,15 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
             schedule(_ledger.value!!)
             notify("Importação concluída: $count lançamentos adicionados.")
         }
+    }
+    fun saveMerchant(candidate: Merchant, onSaved: (Merchant) -> Unit) = operation {
+        var saved = candidate
+        _ledger.value = store.update { ledger ->
+            val (changed, merchant) = EntryContext.upsertMerchant(ledger, candidate)
+            saved = merchant
+            changed
+        }
+        onSaved(saved)
     }
     fun selectVehicle(id: String) = update { Automotive.selectVehicle(it, id) }
     fun saveVehicle(vehicle: Vehicle) = update("Veículo salvo.") { ledger ->

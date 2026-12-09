@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
             Heading("Confira antes de trazer", "A importação acrescenta registros ao veículo escolhido. Seu histórico atual é preservado.")
             Choice("Veículo de destino", vehicle, ledger.vehicles.filter { !it.archived }.map { it.id to it.name }, { vehicle = it })
             TextButton(onClick = onManageVehicles) { Text("Configurações → Veículos") }
-            Choice("Pagamento para os registros", payment, listOf("unknown-import" to "Não informado no CSV") + ledger.payments.filter { !it.archived }.map { it.id to it.label }, { payment = it })
+            PaymentPicker(ledger, payment, { payment = it }, Modifier.fillMaxWidth())
             Text("O CSV não altera seus cartões. Escolha um pagamento apenas se ele servir para todos estes registros.", style = MaterialTheme.typography.bodySmall)
             Choice("Números do arquivo", comma, listOf(true to "1.234,56 (vírgula decimal)", false to "1,234.56 (ponto decimal)"), { comma = it })
             Text("Datas sem fuso usam o horário local deste celular; sem hora, são registradas às 00:00.", style = MaterialTheme.typography.bodySmall)

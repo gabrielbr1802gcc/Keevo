@@ -6,6 +6,15 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
+## Current development
+
+- Vehicle-specific fuels and editable defaults from the same vehicle's last refueling.
+- Shared searchable station/establishment selection, recent use first, with local registration and branch identity preserved.
+- Optional payment with a clear action; missing payment remains visible as “Não informado” in existing records. Historical refueling discounts are preserved without an input field.
+- Compact Month / Year / Total reports, retaining existing metrics, non-date filters, and saved presets.
+
+These changes are on the development branch after 0.3.1; the published 0.3.1 release remains unchanged.
+
 ## UX refinements in 0.3.1
 
 Version **0.3.1** refines the existing automotive workflow with fixed entry forms, header save actions, a full-tank switch, compact driver/payment controls, direct vehicle management, contextual Settings headers, and accent-insensitive local history search.

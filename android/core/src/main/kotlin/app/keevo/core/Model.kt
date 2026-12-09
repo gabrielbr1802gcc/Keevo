@@ -16,7 +16,7 @@ const val MAX_CENTS = 999_999_999_999L
 @Serializable enum class PaymentType { CASH, PIX, CARD, UNKNOWN }
 @Serializable data class Category(val id: String = newId(), val space: Space, val group: String, val name: String, val archived: Boolean = false, val updatedAt: String = now())
 @Serializable data class PaymentMethod(val id: String = newId(), val type: PaymentType, val name: String, val color: Long = 0xFFB8B2FF, val lastFour: String = "", val archived: Boolean = false, val updatedAt: String = now()) {
-    val label: String get() = if (type == PaymentType.CARD) "$name • $lastFour" else name
+    val label: String get() = if (EntryPayments.isMissing(this)) "Não informado" else if (type == PaymentType.CARD) "$name • $lastFour" else name
 }
 @Serializable data class Vehicle(val id: String = newId(), val name: String, val archived: Boolean = false, val updatedAt: String = now(),
     val type: VehicleType = VehicleType.UNSPECIFIED, val brand: String = "", val model: String = "", val manufactureYear: Int? = null, val modelYear: Int? = null,

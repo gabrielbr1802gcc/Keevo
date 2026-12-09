@@ -103,3 +103,11 @@ Sem novo schema: backup lógico 3 e Room físico 1 preservados. `HistorySearch` 
 Formulários têm um único caminho de salvamento acionado pelo header, trava local imediata e estado de operação do ViewModel. Lembretes fecham somente após persistência concluída. Descarte de rascunho modificado exige ação explícita. Configurações encapsula seu header e reutiliza a página Veículos nas rotas diretas. Não foram adicionadas dependências ou permissões de rede.
 
 O importador JSON informa normalização de frações de centavo; preserva o valor fornecido em ExternalSource e deriva volume elegível a partir de centavos normalizados. Os arquivos originais podem ser selecionados sem conversão. Estudos privados ocorreram somente em memória, sem fixtures ou dados de conta em documentação/artefatos.
+
+## Refinamento contextual após 0.3.1
+
+`EntryContext` concentra combustíveis configurados, padrões por veículo e ordenação/reutilização de estabelecimentos. `MerchantPicker` reutiliza `MerchantEditor` embutido na mesma tela para evitar camadas de diálogos. Criar local é uma transação independente; o rascunho só recebe o ID confirmado. Equivalência reutiliza o estabelecimento existente e preserva vínculos; seleção por ID tem precedência sobre comparação textual na gravação.
+
+`EntryPayments` reaproveita unknown-import/UNKNOWN para ausência. Apenas no salvamento manual sem pagamento adiciona esse marcador se necessário, antes da validação e na mesma transação. Modelos, IDs antigos e schemas lógico 3/físico 1 permanecem. Label Não informado é apresentação, sem alterar o nome de origem armazenado. O desconto de abastecimento é preservado no domínio, sem campo editável.
+
+`ReportPeriod` deriva datas inclusivas de Mês/Ano/Total e conserva filtros não temporais. O período da tela de relatórios não sobrescreve datas do histórico. Presets guardam o filtro efetivamente usado; presets antigos com período personalizado continuam aplicáveis. Não há novos gráficos, dependências, permissões ou serviços de rede.
