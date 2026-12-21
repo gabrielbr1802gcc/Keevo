@@ -112,7 +112,7 @@ fun Propulsion.label() = when (this) { Propulsion.UNSPECIFIED -> "Não informado
                 EntryKind.entries.forEach { sector -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Checkbox(sector in sectors, { checked -> sectors = if (checked) sectors + sector else sectors - sector }); Text(sector.sectorLabel()) } }
             }
             if (!embedded) Choice("Tipo", kind, listOf(MerchantKind.GENERAL to "Local / estabelecimento", MerchantKind.STATION to "Posto", MerchantKind.WORKSHOP to "Oficina"), { kind = it })
-            FoldSection("Coordenadas opcionais") { TextEntry(lat, { lat = it }, "Latitude"); TextEntry(lon, { lon = it }, "Longitude") }
+            Text(if (lat.isNotBlank() && lon.isNotBlank()) "Localização salva" else "Localização opcional", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (embedded) Button(enabled = name.isNotBlank() && !saving && !submitted, onClick = submit) { Text("Salvar estabelecimento") }
         }

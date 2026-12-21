@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,23 +60,28 @@ import java.time.LocalDate
     var editor by rememberSaveable { mutableStateOf(false) }
     var editedId by rememberSaveable { mutableStateOf<String?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
+    var previousTab by rememberSaveable { mutableStateOf("history") }
     var tab by rememberSaveable { mutableStateOf<String?>(if (openReminders) "reminders" else null) }
+    val tabStates = rememberSaveableStateHolder()
     val selectedTab = tab ?: ledger?.preferences?.startScreen ?: "history"
     LaunchedEffect(searching, selectedTab) { if (searching && selectedTab == "history") searchFocus.requestFocus() }
     BackHandler(enabled = searching && selectedTab == "history") { searching = false; query = "" }
     LaunchedEffect(openReminders, ledger != null) {
         if (openReminders && ledger != null) vm.update { it.copy(filters = Filters(space = null)) }
     }
-    Scaffold(
-        contentWindowInsets = if (selectedTab == "settings") WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+    if (selectedTab == "settings" && ledger != null) Box(Modifier.fillMaxSize()) {
+        SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, onExit = { tab = previousTab })
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+    else Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = { if (selectedTab != "settings") TopAppBar(
             title = {
                 if (searching && selectedTab == "history") TextField(query, { query = it.take(200) }, modifier = Modifier.fillMaxWidth().focusRequester(searchFocus), placeholder = { Text("Pesquisar histórico") }, singleLine = true, trailingIcon = { IconButton(onClick = { query = ""; searching = false }) { Icon(Icons.Rounded.Close, "Limpar e fechar pesquisa") } })
                 else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (ledger != null && ledger.filters.space == Space.CAR) VehicleHeader(ledger, { managementPage = "vehicles" }, Modifier.weight(1f))
+                    if (ledger != null && ledger.filters.space == Space.CAR && selectedTab != "reports") VehicleHeader(ledger, { managementPage = "vehicles" }, Modifier.weight(1f))
                     else Text("Keevo", Modifier.weight(1f), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
-                Box {
+                if (selectedTab != "reports") Box {
                     TextButton(onClick = { scopeMenu = true }, enabled = ledger != null) {
                         Text(ledger?.filters?.space?.label() ?: if (ledger == null) "Keevo" else "Visão conjunta", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                         Icon(Icons.Rounded.ExpandMore, "Alterar entre Carro e Despesas", Modifier.size(20.dp))
@@ -91,7 +97,7 @@ import java.time.LocalDate
                 if (ledger != null && selectedTab == "history" && !searching) IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Pesquisar histórico") }
             }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         ) },
-        bottomBar = { if (ledger != null) KeevoBottomBar(selectedTab, { tab = it }, { hub = true }) }
+        bottomBar = { if (ledger != null) KeevoBottomBar(selectedTab, { if (it == "settings") previousTab = selectedTab; tab = it }, { hub = true }) }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(CircleShape), color = MaterialTheme.colorScheme.secondary)
@@ -101,12 +107,12 @@ import java.time.LocalDate
                     Button(onClick = vm::load) { Text("Tentar novamente") }
                     OutlinedButton(onClick = { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("Restaurar JSON") }
                 } else Box(Modifier.padding(40.dp)) { CircularProgressIndicator() }
-            } else when (selectedTab) {
+            } else tabStates.SaveableStateProvider(selectedTab) { when (selectedTab) {
                 "reports" -> ReportsScreen(ledger, { filterOpen = true }, { vm.update(transform = it) })
                 "reminders" -> ReminderScreen(ledger, { editedReminderId = null; reminderEditor = true }, { vm.update(transform = it) }, { reminder -> editedReminderId = reminder.id; reminderEditor = true })
                 "settings" -> SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
                 else -> HistoryScreen(ledger, { id -> editedId = id; editor = true }, { hub = true }, { filterOpen = true }, { space -> vm.update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } }, onManageVehicles = { managementPage = "vehicles" }, query = query)
-            }
+            } }
         }
     }
     if (ledger != null && hub) EntryHub(ledger.filters.space, { hub = false }, { kind -> selectedKind = kind; editedId = null; hub = false; editor = true }, { hub = false; editedReminderId = null; reminderEditor = true })

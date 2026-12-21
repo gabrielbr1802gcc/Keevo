@@ -6,7 +6,15 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
-## Current development after 0.3.2
+## New in 0.3.3
+
+- Visual payment color picker, with optional advanced hexadecimal input.
+- Full-screen Settings with Back navigation and no main bottom bar.
+- Merchant address and optional one-shot GPS without technical coordinate fields. Integrated maps are deferred; no internet permission was added.
+- Month / Year / Total reports with independent Car / Expenses / Together scopes, interactive spending distribution, twelve-month columns, and yearly comparisons.
+- Includes the post-0.3.2 preview refinements listed below. Existing IDs, amounts and legacy metadata remain preserved.
+
+## Included preview improvements
 
 - Sector-aware merchant selection and shared physical identities; separate station management and frequency/sector sections for other places.
 - Optional one-shot location beside the merchant field; expense coordinates never silently overwrite the saved merchant address. Merchant registration owns its address and optional coordinates.
@@ -14,7 +22,7 @@ Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 - Lightweight monthly spending bars, distribution percentages, and fuel/service comparison using existing report filters.
 - Backup schema 4 reads schemas 1–3; Room stays at schema 1. New schema 4 backups require this updated build.
 
-The public release remains **0.3.2**. No new release or version increment is part of this development delivery; a separately named signed APK is built for local installation/testing.
+Version **0.3.3** includes these preview changes officially. Backup schema 4 reads schemas 1–4; the physical Room schema remains 1.
 
 ## Improvements in 0.3.2
 
@@ -54,7 +62,7 @@ Non-liter refueling/charging, hour meters, vehicle images/attachments, and autom
 
 ## Install and update
 
-Download `Keevo-0.3.2.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
+Download `Keevo-0.3.3.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
 
 Before changing devices or uninstalling, use **Configurações → Dados e privacidade → Exportar backup JSON Keevo**. To restore, choose **Restaurar backup JSON Keevo** and review the confirmation: restoration replaces current data. The state before the last restoration can be recovered from Settings.
 

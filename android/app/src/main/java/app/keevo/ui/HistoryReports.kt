@@ -77,6 +77,8 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
 }
 
 @Composable fun ReportsScreen(ledger: Ledger, onFilter: () -> Unit, update: ((Ledger) -> Ledger) -> Unit) {
+    var reportFilters by rememberSaveable(stateSaver = ReportFiltersSaver) { mutableStateOf(ledger.filters.copy(from = "", until = "", vehicleIds = if (ledger.filters.vehicleIds == setOfNotNull(ledger.preferences.selectedVehicleId)) emptySet() else ledger.filters.vehicleIds)) }
+    fun setFilters(value: Filters) { reportFilters = value }
     var grouping by rememberSaveable { mutableStateOf(if (ledger.filters.space == Space.CAR) "automotive" else "category") }
     var metric by rememberSaveable { mutableStateOf("amount") }
     var presetDialog by remember { mutableStateOf(false) }
@@ -86,17 +88,26 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
     var customDates by rememberSaveable { mutableStateOf(false) }
     var customFrom by rememberSaveable { mutableStateOf("") }
     var customUntil by rememberSaveable { mutableStateOf("") }
+    var analyticsOpen by rememberSaveable { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
     val selection = ReportPeriod(range, YearMonth.parse(month))
-    val activeFilters = if (customDates) ledger.filters.copy(from = customFrom, until = customUntil) else selection.filters(ledger.filters)
+    val activeFilters = if (customDates) reportFilters.copy(from = customFrom, until = customUntil) else selection.filters(reportFilters)
     val reportLedger = ledger.copy(filters = activeFilters)
     val selected = remember(ledger, activeFilters) { Reports.select(ledger, activeFilters) }
     val rows = remember(ledger, activeFilters, grouping, metric) { if (grouping == "procedures") AutomotiveMetrics.procedureTotals(selected) else Reports.group(ledger, selected, grouping, metric == "frequency") }
     val max = rows.maxOfOrNull { it.second } ?: 1L
     val rowTotal = remember(rows) { rows.fold(0L) { total, row -> Math.addExact(total, row.second) } }
-    val monthly = remember(selected) { ReportCharts.months(selected) }
+    val distribution = remember(ledger.categories, selected) { SpendingReports.groups(ledger, selected) }
+    val columns = remember(selected, range, month) { if (range == ReportRange.YEAR) SpendingReports.year(selected, selection.month.year) else SpendingReports.years(selected) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 110.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Text("Relatórios", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Space.CAR to "Carro", Space.HOME to "Despesas", null to "Juntos").forEach { (space, label) ->
+                    FilterChip(selected = reportFilters.space == space, onClick = { setFilters(reportFilters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) }, label = { Text(label) }, modifier = Modifier.weight(1f))
+                }
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(ReportRange.MONTH to "Mês", ReportRange.YEAR to "Ano", ReportRange.TOTAL to "Total").forEach { (value, label) ->
@@ -111,18 +122,20 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
             }
         }
         item { SummaryCard(reportLedger, selected) }
-        if (ledger.filters.space == Space.CAR) item { val summary = AutomotiveMetrics.calculate(ledger, selected); Text(listOfNotNull(summary.distance?.let { "$it ${summary.distanceUnit?.symbol} observados" }, summary.economy?.let { "$it ${summary.distanceUnit?.symbol}/L em intervalos completos" }, summary.costPerDistance?.takeUnless { ledger.preferences.hideAmounts }?.let { "R$ $it/${summary.distanceUnit?.symbol}" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
-        item {
+        if (reportFilters.space == Space.CAR) item { val summary = AutomotiveMetrics.calculate(ledger, selected); Text(listOfNotNull(summary.distance?.let { "$it ${summary.distanceUnit?.symbol} observados" }, summary.economy?.let { "$it ${summary.distanceUnit?.symbol}/L em intervalos completos" }, summary.costPerDistance?.takeUnless { ledger.preferences.hideAmounts }?.let { "R$ $it/${summary.distanceUnit?.symbol}" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
+        item { DistributionChart(ledger, distribution, ledger.preferences.hideAmounts) }
+        if (range != ReportRange.MONTH && !customDates && columns.isNotEmpty()) item { ExpenseColumns(ledger, columns, ledger.preferences.hideAmounts, if (range == ReportRange.YEAR) "Despesas por mês" else "Despesas por ano") }
+        item { TextButton(onClick = { analyticsOpen = !analyticsOpen }) { Text(if (analyticsOpen) "Recolher análise detalhada" else "Análise detalhada e relatórios salvos") } }
+        if (analyticsOpen) item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val groups = listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento", "procedures" to "Procedimentos") + if (ledger.filters.space != Space.HOME || grouping == "automotive") listOf("automotive" to "Abastecimento e serviços") else emptyList()
+                val groups = listOf("category" to "Categoria", "merchant" to "Estabelecimento", "month" to "Mês", "payment" to "Pagamento", "procedures" to "Procedimentos") + if (reportFilters.space != Space.HOME || grouping == "automotive") listOf("automotive" to "Abastecimento e serviços") else emptyList()
                 CompactPicker("Agrupar por", groups.first { it.first == grouping }.second, Icons.Rounded.BarChart, groups, { grouping = it; if (it == "procedures") metric = "amount" }, Modifier.weight(1f))
                 if (grouping != "procedures") CompactPicker("Comparar", if (metric == "amount") "Valor gasto" else "Quantidade de compras", Icons.Rounded.CompareArrows, listOf("amount" to "Valor gasto", "frequency" to "Quantidade de compras"), { metric = it }, Modifier.weight(1f))
             }
         }
-        if (monthly.size > 1 && grouping != "month") item { MonthlyExpenseChart(monthly, ledger.preferences.hideAmounts) }
-        item { Text(if (grouping == "automotive") "Despesas automotivas" else if (grouping == "month") "Evolução no período" else "Distribuição dos lançamentos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        if (rows.isEmpty()) item { EmptyState("Ainda sem dados", "Seus relatórios aparecem depois dos primeiros lançamentos.") }
-        items(rows) { (name, value) ->
+        if (analyticsOpen) item { Text(if (grouping == "automotive") "Despesas automotivas" else if (grouping == "month") "Evolução no período" else "Distribuição dos lançamentos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        if (analyticsOpen && rows.isEmpty()) item { EmptyState("Ainda sem dados", "Seus relatórios aparecem depois dos primeiros lançamentos.") }
+        if (analyticsOpen) items(rows) { (name, value) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -131,10 +144,10 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
                 RoundedChartBar(if (max == 0L) 0f else value.toFloat() / max.toFloat(), if (metric == "frequency") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
             }
         }
-        item { Text("${period(activeFilters)} · Horário local do dispositivo. Exclusões não entram no cálculo. Estornos e conversão de moedas ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { OutlinedButton(onClick = { presetName = ""; presetDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configuração do relatório") } }
-        if (ledger.presets.isNotEmpty()) item { Heading("Relatórios salvos") }
-        items(ledger.presets, key = { "preset-${it.id}" }) { preset ->
+        if (analyticsOpen) item { Text("${period(activeFilters)} · Horário local do dispositivo. Exclusões não entram no cálculo. Estornos e conversão de moedas ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (analyticsOpen) item { OutlinedButton(onClick = { presetName = ""; presetDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configuração do relatório") } }
+        if (analyticsOpen && ledger.presets.isNotEmpty()) item { Heading("Relatórios salvos") }
+        if (analyticsOpen) items(ledger.presets, key = { "preset-${it.id}" }) { preset ->
             Card { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { grouping = preset.grouping; metric = preset.metric
                     val from = preset.filters.from.takeIf(String::isNotBlank)?.let(LocalDate::parse)
@@ -146,15 +159,14 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
                         if (from == first.atDay(1) && until == first.atEndOfMonth()) { range = ReportRange.MONTH; month = first.toString(); customDates = false }
                         else if (from == LocalDate.of(from.year, 1, 1) && until == LocalDate.of(from.year, 12, 31)) { range = ReportRange.YEAR; month = first.toString(); customDates = false }
                     }
-                    update { it.copy(filters = preset.filters) } }, modifier = Modifier.weight(1f)) { Text(preset.name) }
+                    setFilters(preset.filters) }, modifier = Modifier.weight(1f)) { Text(preset.name) }
                 IconButton(onClick = { update { it.copy(presets = it.presets.filterNot { p -> p.id == preset.id }) } }) { Icon(Icons.Rounded.DeleteOutline, "Excluir relatório salvo") }
             } }
         }
-        item { Text("Em preparação: exportação CSV e sincronização opcional.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     if (detailsOpen) FilterEditor(reportLedger, { detailsOpen = false }, showDates = false, customPeriod = true) { chosen ->
         if (chosen.from != activeFilters.from || chosen.until != activeFilters.until) { customDates = true; customFrom = chosen.from; customUntil = chosen.until }
-        update { it.copy(filters = chosen.copy(from = it.filters.from, until = it.filters.until)) }
+        setFilters(chosen)
         detailsOpen = false
     }
     if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Salvar relatório") }, text = { TextEntry(presetName, { presetName = it.take(120) }, "Nome") }, confirmButton = { TextButton(enabled = presetName.isNotBlank(), onClick = { update { it.copy(presets = it.presets + ReportPreset(name = presetName.trim(), filters = activeFilters, grouping = grouping, metric = metric)) }; presetDialog = false }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { presetDialog = false }) { Text("Cancelar") } })

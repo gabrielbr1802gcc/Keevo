@@ -39,10 +39,10 @@ import app.keevo.core.*
     fun prefs(transform: (Preferences) -> Preferences) { vm.update { it.copy(preferences = transform(it.preferences)) } }
     fun back() { if (initialPage.isNotEmpty() && onExit != null) onExit() else page = "" }
     BackHandler(enabled = page.isNotEmpty() || onExit != null) { if (page.isEmpty()) onExit?.invoke() else back() }
-    Scaffold(topBar = { TopAppBar(title = { Text(titles[page] ?: "Configurações") }, navigationIcon = {
+    Scaffold(modifier = Modifier.fillMaxSize(), topBar = { TopAppBar(title = { Text(titles[page] ?: "Configurações") }, navigationIcon = {
         if (page.isNotEmpty() || onExit != null) IconButton(onClick = { if (page.isEmpty()) onExit?.invoke() else back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar") }
     }) }) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (page.isEmpty()) {
                 val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "reminders", "about"))
                 groups.forEach { (title, pages) ->
@@ -142,24 +142,37 @@ import app.keevo.core.*
     AlertDialog(onDismissRequest = onClose, title = { Text(title) }, text = { TextEntry(name, { name = it.take(120) }, "Nome") }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } })
 }
 @Composable fun PaymentEditor(existing: PaymentMethod?, onClose: () -> Unit, onSave: (PaymentMethod) -> Unit) {
-    var type by remember { mutableStateOf(existing?.type ?: PaymentType.CARD) }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var lastFour by remember { mutableStateOf(existing?.lastFour ?: "") }
-    var color by remember { mutableStateOf(existing?.color?.toString(16)?.takeLast(6)?.uppercase() ?: "B8B2FF") }
+    var type by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.type ?: PaymentType.CARD) }
+    var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
+    var lastFour by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(existing?.lastFour.orEmpty()) }
+    var color by androidx.compose.runtime.saveable.rememberSaveable { mutableLongStateOf(existing?.color ?: 0xFFB8B2FFL) }
+    var colorDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onClose, title = { Text(if (existing == null) "Novo pagamento" else "Editar pagamento") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Choice("Tipo", type, listOf(PaymentType.CARD to "Cartão", PaymentType.PIX to "Pix", PaymentType.CASH to "Dinheiro", PaymentType.UNKNOWN to "Não informado"), { type = it })
+    val submit: () -> Unit = {
+        if (!submitted) {
+            if (name.isBlank() || (type == PaymentType.CARD && !lastFour.matches(Regex("[0-9]{4}")))) error = "Preencha o apelido e os 4 dígitos do cartão."
+            else {
+                submitted = true
+                onSave((existing ?: PaymentMethod(type = type, name = name.trim())).copy(type = type, name = name.trim(), color = color, lastFour = if (type == PaymentType.CARD) lastFour else "", updatedAt = now()))
+            }
+        }
+    }
+    FullPage(if (existing == null) "Novo pagamento" else "Editar pagamento", onClose, actions = {
+        IconButton(enabled = !submitted, onClick = submit) { Icon(Icons.Rounded.Check, "Salvar") }
+    }) { padding ->
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            CompactPicker("Tipo", when (type) { PaymentType.CARD -> "Cartão"; PaymentType.PIX -> "Pix"; PaymentType.CASH -> "Dinheiro"; PaymentType.UNKNOWN -> "Não informado" }, Icons.Rounded.Payment, listOf(PaymentType.CARD to "Cartão", PaymentType.PIX to "Pix", PaymentType.CASH to "Dinheiro", PaymentType.UNKNOWN to "Não informado").map { it.first.name to it.second }, { type = PaymentType.valueOf(it) })
             TextEntry(name, { name = it.take(120) }, "Apelido")
             if (type == PaymentType.CARD) OutlinedTextField(lastFour, { lastFour = it.filter(Char::isDigit).take(4) }, label = { Text("Somente os 4 últimos dígitos") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf("B8B2FF", "6ED7B5", "87CEEB", "FFBD80", "FF8FA3").forEach { hex -> Box(Modifier.size(36.dp).background(Color(0xFF000000 or hex.toLong(16)), CircleShape).border(if (color == hex) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape).clickable { color = hex }) } }
-            TextEntry(color, { color = it.removePrefix("#").take(6).uppercase() }, "Cor hexadecimal", supporting = "Ex.: B8B2FF")
+            OutlinedButton(onClick = { colorDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.size(24.dp).background(Color(color), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                Spacer(Modifier.width(10.dp)); Text("Escolher cor")
+            }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         }
-    }, confirmButton = { TextButton(onClick = {
-        if (name.isBlank() || !color.matches(Regex("[0-9A-Fa-f]{6}")) || (type == PaymentType.CARD && !lastFour.matches(Regex("[0-9]{4}")))) error = "Preencha o apelido, a cor e os 4 dígitos do cartão."
-        else onSave(PaymentMethod(id = existing?.id ?: newId(), type = type, name = name.trim(), color = 0xFF000000 or color.toLong(16), lastFour = if (type == PaymentType.CARD) lastFour else "", archived = existing?.archived ?: false))
-    }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } })
+    }
+    if (colorDialog) PaymentColorPicker(color, { colorDialog = false }) { chosen -> color = chosen; colorDialog = false }
 }
 @Composable private fun CategoryEditor(existing: Category?, onClose: () -> Unit, onSave: (Category) -> Unit) {
     var name by remember { mutableStateOf(existing?.name ?: "") }

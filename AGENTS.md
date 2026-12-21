@@ -4,7 +4,15 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
-O trabalho atual implementa o app Android Keevo e prepara distribuição instalável e código no GitHub. Consulte docs/estado.md para verificações e limitações reais. Sincronização e exportação CSV permanecem futuras. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
+Etapa atual: UX e publicação oficial 0.3.3/code 6, autorizadas pelo usuário após
+validação de testes, privacidade e assinatura original. A auditoria em
+[armazenamento](docs/auditoria-armazenamento.md) continua como referência; não executar
+migração relacional, backend, autenticação ou sincronização nesta entrega.
+Preservar Room físico 1, backup lógico 4 e leitura de 1–4. Trabalhar em branch de
+desenvolvimento, integrar conforme o fluxo existente e publicar v0.3.3 sem substituir
+assets da v0.3.2. Esta autorização substitui a restrição da etapa anterior de auditoria.
+
+O app Android e a distribuição instalável já existem. Consulte docs/estado.md para verificações e limitações reais. Sincronização e exportação CSV permanecem futuras. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
 
 ## Antes de implementar
 
@@ -109,3 +117,11 @@ Estas decisões substituem a apresentação anterior de estabelecimentos, locali
 - Fora do abastecimento, Valor/Total e Pagamento compartilham linha responsiva com fallback vertical. Abastecimento mantém sua linha de preço/volume/total e motorista/pagamento.
 - Gráficos leves de meses e distribuição usam a mesma seleção financeira, memoizada; comparação automotiva por evento, sem contar procedimentos novamente. Valores ocultos não aparecem em rótulos ou descrições acessíveis.
 - Backup lógico 4, leitura de 1–3 com defaults opcionais e IDs intactos; Room físico 1. Nenhuma migração destrutiva. Versão do app permanece 0.3.2/code 5; não publicar release ou incrementar sem pedido. Entregar APK assinado local e enviar commit/push somente após validação e privacidade.
+
+## UX 0.3.3
+
+- Ajustes ocupa uma rota própria sem a barra principal e retorna à aba anterior; um único Scaffold trata os insets da área. Preservar estado das abas.
+- Cores de pagamento usam seletor visual HSV com sugestões, prévia, confirmação/cancelamento e hexadecimal avançado. ARGB anterior não muda sem escolha.
+- Cadastro de estabelecimento usa endereço e GPS opcional; não apresentar latitude/longitude como campos comuns. Mapa adiado conforme docs/mapas.md; sem INTERNET.
+- Relatórios têm contexto local Carro/Despesas/Juntos, Mês/Ano/Total, rosca por categorias reais e colunas anuais de 12 meses sem scroll horizontal. Total compara anos com paginação quando necessário. Detalhamento e presets não modificam filtros do histórico.
+- Categorias de alimentação personalizadas mantêm sua classificação existente; não inferir supermercado/refeição pelo estabelecimento. Valores financeiros permanecem centavos inteiros; ponto flutuante apenas na geometria do gráfico. Ocultação também vale para acessibilidade.

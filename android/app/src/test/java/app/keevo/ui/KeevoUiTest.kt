@@ -45,6 +45,7 @@ class KeevoUiTest {
         val ledger = base.copy(expenses = listOf(Expense(space = Space.HOME, categoryId = base.categories.first().id, amountCents = 8000, paymentId = "cash")))
         compose.setContent { KeevoTheme("dark") { Surface { ReportsScreen(ledger, {}, {}) } } }
         compose.onNodeWithText("Relatórios").assertIsDisplayed()
+        compose.onNodeWithText("Análise detalhada e relatórios salvos").performScrollTo().performClick()
         compose.onNodeWithText("Valor gasto").performScrollTo().performClick()
         compose.onNodeWithText("Quantidade de compras").performClick()
         compose.onNodeWithText("1 compra").performScrollTo().assertIsDisplayed()

@@ -76,3 +76,11 @@ A 0.3.0 foi publicada após autorização, validação automatizada e revisão d
 - Outras direto com descrição; motivo fora da UI; valor/pagamento responsivos.
 - Evolução mensal, proporções e comparação automotiva com seleção financeira única.
 - Backup lógico 4, leitura dos anteriores, Room 1; app permanece 0.3.2/code 5. APK local assinado solicitado. Commit/push autorizados, sem nova release.
+
+## Entrega 0.3.3
+
+Refinar cores, navegação independente de Ajustes, cadastro de localização e gráficos
+por contexto/período. Preservar preview, Room 1/JSON 4, importadores e assinatura.
+Validar testes, lint, APK e privacidade antes de integrar e publicar v0.3.3/code 6.
+A normalização relacional da auditoria e toda sincronização continuam em etapas
+futuras, dependentes de solicitações próprias.

@@ -1,8 +1,14 @@
-# Estado — desenvolvimento pós-0.3.2
+# Estado — entrega 0.3.3
+
+## Auditoria de armazenamento
+
+A proposta em [auditoria de armazenamento](auditoria-armazenamento.md) permanece
+como referência. Não foi executada migração relacional ou implementada sincronização
+nesta release; os resultados daquela auditoria estão registrados no documento.
 
 ## Entrega
 
-A base distribuída 0.3.2 foi preservada. A versão Android continua 0.3.2/code 5, sem nova release. Esta entrega autoriza commit/push após validação e revisão de privacidade e inclui APK local assinado para instalação.
+A entrega 0.3.3/code 6 incorpora a preview pós-0.3.2 e os refinamentos abaixo. A publicação oficial foi autorizada após testes e revisão de privacidade; os assets de 0.3.2 são preservados.
 
 - Contexto Carro com veículo ativo persistente, card superior compacto, seletor e isolamento de histórico, relatórios, formulários e lembretes. Seleção explícita de múltiplos veículos continua disponível nos filtros.
 - Configurações agrupadas em subpáginas. Cadastro e edição de veículos e motoristas exclusivamente nessa área; formulários e importadores apenas selecionam cadastros existentes ou encaminham ao gerenciamento, mantendo o fluxo aberto.
@@ -68,3 +74,45 @@ Captura de posição fica na linha do local; endereço/posição permanente fica
 Arquivos centrais desta rodada: MerchantCatalog.kt, Model.kt, Backup.kt, EntryContext.kt, ExpenseEditor.kt, MerchantPicker.kt, AutomotiveEditors.kt, PositionCapture.kt, SettingsScreen.kt, CompactPickers.kt, HistoryReports.kt, MonthlyExpenseChart.kt e ReportCharts.kt, além dos testes e documentação.
 
 Validação de localização usa um provedor simulado para concessão/recusa/indisponibilidade; não comprova diálogo de permissão nem sensor GPS reais. Renderizações locais cobrem Outras, fonte ampliada, seletor contextual e valores ocultos. Instalação/atualização em celular, sensores e notificações continuam pendentes. Novos backups schema 4 precisam desta implementação; APKs antigos não leem esse formato. Referências privadas continuam excluídas de código, APK e Git.
+
+## Refinamentos 0.3.3
+
+- Ajustes substitui a área principal, sem barra inferior, com um único Scaffold responsável pelos insets. Voltar retorna à aba anterior; estado das abas é preservado.
+- Pagamento usa o formulário compartilhado em tela inteira com check Salvar. Seletor de cores HSV oferece paleta, sliders acessíveis, sugestões, prévia, confirmação/cancelamento e hexadecimal avançado. Cores anteriores permanecem exatas sem confirmação de mudança.
+- Cadastro de locais não apresenta latitude/longitude editáveis. Preserva coordenadas anteriores e endereço; captura pontual continua opcional. Mapa adiado conforme [avaliação](mapas.md).
+- Relatórios Carro/Despesas/Juntos possuem filtros próprios, sem escrever no histórico. Rosca por categorias reais, detalhes por toque, colunas empilhadas anuais de 12 meses e comparação anual no Total com até seis anos por página. Valores ocultos também ficam ausentes das descrições acessíveis.
+- Room físico 1 e backup lógico 4 permanecem; leitores 1–4, importadores CSV/JSON, valores e IDs preservados. Nenhuma dependência ou permissão de rede foi adicionada.
+
+Arquivos centrais: KeevoApp.kt, SettingsScreen.kt, PaymentColorPicker.kt, AutomotiveEditors.kt, HistoryReports.kt, MonthlyExpenseChart.kt, ReportFiltersSaver.kt e ReportCharts.kt; testes Ux033Test, SettingsNavigationTest e SpendingReportsTest.
+
+### Validação da 0.3.3
+
+126 testes aprovados: 76 core e 50 Android/Robolectric, zero falhas/erros/ignorados.
+Comandos finais, offline com JDK 17 e dependências locais:
+
+```sh
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:assembleRelease --offline --no-daemon
+```
+
+Lint: zero erros e cinco avisos (dependências, largura de tela, nome de modifier e
+extensão KTX). Build release aprovado. Uma execução anterior combinada teve timeout
+na prévia CSV assíncrona; o teste passou isoladamente e na suíte integral final,
+executada separadamente de lint/empacotamento. O editor de pagamento inicialmente
+não estabilizava a medição no diálogo; o formulário compartilhado com dimensões
+definidas passou nos testes de seleção, cancelamento e persistência de cores.
+
+Renderizações sintéticas revisadas: seletor de cores, Ajustes em tela estreita,
+rosca/colunas em tema escuro e colunas com fonte 1,7 em tema claro. Permissões GPS
+concedida/negada/indisponível são simuladas; instalação/atualização, teclado, sensores
+e barras do sistema em dispositivo físico continuam como validação manual.
+
+A revisão de privacidade verifica caminhos rastreados/staged e conteúdo do APK,
+incluindo comparação local com identificadores/strings de referências privadas e
+segredos de assinatura, sem publicar esses valores. Não houve importação dos
+arquivos pessoais no banco de desenvolvimento.
+
+APK conferido com apksigner/aapt: pacote app.keevo, versão 0.3.3/code 6, release não
+depurável e mesmo certificado SHA-256 da distribuição oficial 0.3.2. Sem permissão
+INTERNET, bancos, referências ou chaves no artefato. APK e checksum em releases/
+(ignorado pelo Git), destinados exclusivamente aos assets da nova release.

@@ -67,3 +67,17 @@ A linha do estabelecimento inclui captura de localização opcional. Com posiç�
 Outras oferece Qual despesa? antes do valor, com descrição preservada no histórico, edição, pesquisa e backup, separada da observação. Não há Mais opções nesse formulário. Motivo deixa de ser controle em todas as categorias; dados históricos permanecem. Valor ou total calculado e pagamento compartilham linha fora do abastecimento, empilhando em telas/fontes que precisem.
 
 Relatórios mantêm Mês/Ano/Total e filtros/presets. Meses com registros são comparados em barras leves quando há mais de um mês. Distribuição mostra valores e proporções; Carro oferece agrupamento de abastecimento e serviços/manutenção. Métricas de consumo/custo usam a lógica anterior. Valores ocultos são suprimidos também dos rótulos acessíveis; nenhuma dependência gráfica foi adicionada.
+
+## Refinamento 0.3.3
+
+Ajustes passa a ocupar uma área independente, sem a barra principal, com títulos,
+retorno e estado anterior preservado. Pagamentos oferecem seletor visual de cor,
+confirmação/cancelamento e hexadecimal apenas em opção avançada. Endereço e captura
+pontual substituem coordenadas editáveis; mapas permanecem futuros, conforme mapas.md.
+
+Relatórios oferecem contexto próprio Carro/Despesas/Juntos, sem alterar filtros do
+histórico. Mês/Ano/Total permanecem. Rosca detalha grupos financeiros reais; colunas
+empilhadas mostram janeiro a dezembro, sem scroll horizontal. Total compara anos,
+com até seis por página. Alimentação usa categorias existentes, inclusive as
+personalizadas, sem inferência por nome de estabelecimento. A análise detalhada
+mantém métricas, filtros avançados e presets. Ocultação cobre valores e acessibilidade.

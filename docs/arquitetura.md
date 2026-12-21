@@ -1,5 +1,10 @@
 # Arquitetura proposta
 
+Proposta atual de evolução, ainda não implementada:
+[auditoria de armazenamento e preparação para sincronização](auditoria-armazenamento.md).
+Ela distingue o estado real das decisões futuras e apresenta o plano de migração
+para revisão antes de qualquer alteração física do banco.
+
 ## Plataforma e limites
 
 Prioridade inicial: Android nativo, Kotlin, Compose, Room/SQLite, coroutines e serialização JSON. Base implementada e compilada com as versões compatíveis do ambiente, também usadas pelo app de referência. Não se afirma que sejam as versões mais recentes. App plenamente funcional sem servidor. Domínio puro não depende de Android; repositórios isolam armazenamento; adaptadores cuidam de localização e arquivos. Preferências locais separadas do domínio financeiro. Evitar camadas sem uso concreto.
@@ -121,3 +126,17 @@ Backup lógico 4 identifica os novos campos e o agrupamento automotive de preset
 `PositionCapture` isola a captura pontual Android e compartilha permissão/erro entre despesa e cadastro. `LocalPositionAccess` permite testar resultados concedido/negado/indisponível sem sensores reais. A despesa atualiza somente suas coordenadas; atualização permanente exige salvar explicitamente MerchantEditor. Posição capturada manualmente não é substituída por autofill de outro veículo/local. O listener é removido após resultado/cancelamento/timeout.
 
 `ValuePaymentRow` encapsula valor/total calculado e pagamento com fallback. Outras usa description separado de note; motivo deixa a UI, mantendo a referência persistida. `ReportCharts` agrega meses e proporções a partir da mesma lista selecionada; `MonthlyExpenseChart` usa LazyRow e barras Compose, sem biblioteca externa ou cálculos a cada frame. Agrupamento automotive conta cada evento uma vez, preservando a distribuição por procedimentos como alternativa independente.
+
+## UX 0.3.3
+
+Sem migração: Room físico 1 e backup lógico 4, leitura de 1–4. O único metadado de
+backup atualizado é appVersion. SpendingReports agrega eventos uma única vez,
+preservando centavos Long; frações/Double só determinam geometria do Canvas.
+Distribuição usa categoria/grupo e espaço reais; procedimentos continuam no evento.
+
+ReportFiltersSaver preserva filtros da tela no estado Android, separado de
+Ledger.filters. SaveableStateHolder retém estado das abas ao visitar Ajustes.
+Configurações substitui o Scaffold principal e trata seus próprios insets;
+atalhos de gerenciamento continuam usando a mesma página em diálogo de tela inteira.
+PaymentColorPicker usa APIs existentes Android/Compose HSV/Canvas e mantém ARGB.
+Nenhuma biblioteca, API de mapas ou permissão de rede foi acrescentada.

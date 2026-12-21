@@ -90,7 +90,7 @@ class Post032UxTest {
         val ledger = base.copy(expenses = listOf(one, one.copy(id = "two", occurredAt = "2024-02-10T12:00:00Z", amountCents = 2300)), preferences = base.preferences.copy(hideAmounts = true))
         compose.setContent { KeevoTheme("dark") { Surface { ReportsScreen(ledger, {}, {}) } } }
         compose.onNodeWithText("Total", substring = false).performClick()
-        compose.onNodeWithText("Despesas por mês").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Despesas por ano").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(Money.format(1100L)).assertDoesNotExist()
         compose.onNodeWithText(Money.format(2300L)).assertDoesNotExist()
         capture("charts-hidden")
