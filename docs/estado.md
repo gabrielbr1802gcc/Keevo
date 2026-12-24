@@ -1,4 +1,12 @@
-# Estado — entrega 0.3.3
+# Estado — desenvolvimento relacional após 0.3.3
+
+A release pública 0.3.3 permanece inalterada. Esta branch implementa Room físico 2,
+migração não destrutiva 1→2, escrita diferencial e recuperação relacional atômica.
+Plano, tabelas, limites e compatibilidade em [normalizacao-room-2.md](normalizacao-room-2.md).
+Versão do app 0.3.3/code 6 e backup lógico 4 não foram incrementados. Sem release,
+backend, sincronização ou novas permissões. A seção abaixo registra a entrega
+anterior como histórico; resultados desta etapa ficam ao final.
+
 
 ## Auditoria de armazenamento
 
@@ -116,3 +124,10 @@ APK conferido com apksigner/aapt: pacote app.keevo, versão 0.3.3/code 6, releas
 depurável e mesmo certificado SHA-256 da distribuição oficial 0.3.2. Sem permissão
 INTERNET, bancos, referências ou chaves no artefato. APK e checksum em releases/
 (ignorado pelo Git), destinados exclusivamente aos assets da nova release.
+
+## Validação do Room 2
+
+150 testes aprovados (77 core e 73 Android/Robolectric), lint com zero erros e cinco
+avisos preexistentes, e build debug concluído offline. Os testes usam bancos e
+registros sintéticos. Atualização em aparelho físico permanece pendente. Confira os
+comandos, os cenários de falha e os limites em [normalizacao-room-2.md](normalizacao-room-2.md).

@@ -84,3 +84,11 @@ por contexto/período. Preservar preview, Room 1/JSON 4, importadores e assinatu
 Validar testes, lint, APK e privacidade antes de integrar e publicar v0.3.3/code 6.
 A normalização relacional da auditoria e toda sincronização continuam em etapas
 futuras, dependentes de solicitações próprias.
+
+## Normalização local após 0.3.3
+
+Implementar e validar Room 1→2 antes da futura sincronização. Esta etapa cobre somente
+persistência atual, compatibilidade de backups, integridade financeira/referencial
+e recuperação transacional. Mantém o contrato Ledger para a UI. Receitas, parcelas,
+recorrências financeiras, anexos e sincronização permanecem etapas próprias, sem
+tabelas especulativas. Publicação de release depende de nova autorização.

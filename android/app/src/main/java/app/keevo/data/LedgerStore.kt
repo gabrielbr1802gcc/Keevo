@@ -1,7 +1,7 @@
 package app.keevo.data
 
 import android.content.Context
-import androidx.room.*
+import androidx.room.withTransaction
 import app.keevo.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -9,48 +9,69 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@Entity(tableName = "ledger")
-data class LedgerRow(@PrimaryKey val id: Int = 1, val json: String)
-@Dao interface LedgerDao {
-    @Query("SELECT * FROM ledger WHERE id = 1") suspend fun read(): LedgerRow?
-    @Upsert suspend fun write(row: LedgerRow)
-}
-@Database(entities = [LedgerRow::class], version = 1, exportSchema = true)
-abstract class KeevoDatabase : RoomDatabase() { abstract fun ledger(): LedgerDao }
+internal enum class StorageCheckpoint { RECOVERY_COPIED, ACTIVE_WRITTEN }
 
-class LedgerStore(private val context: Context, private val db: KeevoDatabase) : java.io.Closeable {
+/** Ledger facade retained for existing UI/domain; live persistence is entirely relational. */
+class LedgerStore internal constructor(
+    private val context: Context,
+    private val db: KeevoDatabase,
+    private val checkpoint: (StorageCheckpoint) -> Unit = {}
+) : java.io.Closeable {
     override fun close() = db.close()
     private val mutex = Mutex()
+    private suspend fun activeRows(): LedgerRows {
+        val dao = db.ledger()
+        check(dao.hasSlot(ACTIVE_SLOT)) { "Os dados ativos estão ausentes. Eles não serão substituídos por dados iniciais." }
+        return dao.readRows(ACTIVE_SLOT)
+    }
+    private fun LedgerRows.validated(): Ledger = toLedger().also(Backups::validate)
     suspend fun load(): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
-        db.withTransaction {
-            db.ledger().read()?.let { Backups.decode(it.json) } ?: initialLedger().also { db.ledger().write(LedgerRow(json = Backups.encode(it))) }
-        }
+        db.withTransaction { Schema2Sql.checkReferences(db.openHelper.writableDatabase); activeRows().validated() }
     } }
     suspend fun update(transform: (Ledger) -> Ledger): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
         db.withTransaction {
-            val old = db.ledger().read()?.let { Backups.decode(it.json) } ?: initialLedger()
-            transform(old).also { db.ledger().write(LedgerRow(json = Backups.encode(it))) }
+            Schema2Sql.checkReferences(db.openHelper.writableDatabase)
+            val before = activeRows()
+            val next = transform(before.validated())
+            Backups.validate(next)
+            db.ledger().writeRows(before, LedgerRows.from(next, ACTIVE_SLOT))
+            Schema2Sql.checkReferences(db.openHelper.writableDatabase)
+            next
         }
     } }
     suspend fun restore(replacement: Ledger): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
-        val encoded = Backups.encode(replacement)
+        // No JSON encoding here: live/recovery states aren't limited by export size.
+        Backups.validate(replacement)
         db.withTransaction {
-            db.ledger().read()?.let { previous ->
-                val target = File(context.noBackupFilesDir, "before-restore.json")
-                val temp = File(context.noBackupFilesDir, "before-restore.tmp")
-                temp.outputStream().use { stream -> stream.write(previous.json.toByteArray()); stream.fd.sync() }
-                check(temp.renameTo(target)) { "Não foi possível preservar a cópia de segurança. Restauração cancelada." }
-            }
-            db.ledger().write(LedgerRow(json = encoded))
+            Schema2Sql.checkReferences(db.openHelper.writableDatabase)
+            val before = activeRows()
+            val previous = before.validated()
+            val dao = db.ledger()
+            val recovery = if (dao.hasSlot(RECOVERY_SLOT)) dao.readRows(RECOVERY_SLOT) else null
+            dao.putSlot(StorageSlotRow(RECOVERY_SLOT))
+            dao.writeRows(recovery, LedgerRows.from(previous, RECOVERY_SLOT))
+            checkpoint(StorageCheckpoint.RECOVERY_COPIED)
+            dao.writeRows(before, LedgerRows.from(replacement, ACTIVE_SLOT))
+            checkpoint(StorageCheckpoint.ACTIVE_WRITTEN)
+            Schema2Sql.checkReferences(db.openHelper.writableDatabase)
+            replacement
         }
-        replacement
     } }
-    suspend fun recovery(): Ledger = withContext(Dispatchers.IO) {
-        val file = File(context.noBackupFilesDir, "before-restore.json")
-        require(file.exists()) { "Não há cópia anterior a uma restauração." }
-        Backups.decode(file.readText())
-    }
+    suspend fun recovery(): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
+        db.withTransaction {
+            Schema2Sql.checkReferences(db.openHelper.writableDatabase)
+            if (db.ledger().hasSlot(RECOVERY_SLOT)) db.ledger().readRows(RECOVERY_SLOT).validated()
+            else {
+                // Compatibility with pre-Room-2 recovery. Never rewrite or silently fall back
+                // when an existing relational recovery is invalid.
+                val file = File(context.noBackupFilesDir, "before-restore.json")
+                require(file.exists()) { "Não há cópia anterior a uma restauração." }
+                require(file.length() <= Backups.MAX_BYTES) { "A cópia anterior excede 20 MB." }
+                Backups.decode(file.readText())
+            }
+        }
+    } }
     companion object {
-        fun create(context: Context): LedgerStore = LedgerStore(context, Room.databaseBuilder(context, KeevoDatabase::class.java, "keevo.db").build())
+        fun create(context: Context): LedgerStore = LedgerStore(context, KeevoDatabase.builder(context).build())
     }
 }

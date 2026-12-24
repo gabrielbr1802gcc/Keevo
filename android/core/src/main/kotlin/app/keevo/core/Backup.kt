@@ -26,8 +26,11 @@ object Backups {
         timestamp(envelope.exportedAt)
         val migrated = if (envelope.schemaVersion == 1 && envelope.data.categories.none { it.space == Space.HOME && it.group == "Outras" })
             envelope.data.copy(categories = envelope.data.categories + Category(id = "HOME-Outras-Outras despesas", space = Space.HOME, group = "Outras", name = "Outras despesas", updatedAt = envelope.exportedAt)) else envelope.data
-        validate(migrated)
-        return migrated
+        // Schemas 1/2 did not persist this catalog. Stable defaults must not acquire
+        // a different timestamp on each decode or during a physical migration.
+        val stable = if ("fuels" !in data) migrated.copy(fuels = migrated.fuels.map { it.copy(updatedAt = envelope.exportedAt) }) else migrated
+        validate(stable)
+        return stable
     }
     private fun timestamp(value: String) { require(runCatching { OffsetDateTime.parse(value) }.isSuccess) { "Data/hora inválida no backup." } }
     private fun name(value: String) { require(value.isNotBlank() && value.length <= 120) { "Nome inválido (até 120 caracteres)." } }

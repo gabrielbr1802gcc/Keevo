@@ -6,6 +6,12 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
+## Storage development after 0.3.3
+
+This development branch normalizes local storage from Room schema 1 to 2 while keeping the existing UI and backup schema 4 (readers for 1–4). Migration preserves IDs, relationships, amounts, ordering and import metadata, with no destructive fallback. Writes update changed relational rows; pre-restore recovery is atomic within SQLite. The original document remains private as a migration reference.
+
+The public 0.3.3 release is unchanged. No server, synchronization, new network permission, income, installments or attachment functionality is part of this work. See the [migration contract and limitations](docs/normalizacao-room-2.md). Older APKs cannot open a schema-2 database; do not downgrade or uninstall to test this branch.
+
 ## New in 0.3.3
 
 - Visual payment color picker, with optional advanced hexadecimal input.

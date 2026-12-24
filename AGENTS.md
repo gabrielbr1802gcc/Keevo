@@ -4,13 +4,13 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
-Etapa atual: UX e publicação oficial 0.3.3/code 6, autorizadas pelo usuário após
-validação de testes, privacidade e assinatura original. A auditoria em
-[armazenamento](docs/auditoria-armazenamento.md) continua como referência; não executar
-migração relacional, backend, autenticação ou sincronização nesta entrega.
-Preservar Room físico 1, backup lógico 4 e leitura de 1–4. Trabalhar em branch de
-desenvolvimento, integrar conforme o fluxo existente e publicar v0.3.3 sem substituir
-assets da v0.3.2. Esta autorização substitui a restrição da etapa anterior de auditoria.
+Etapa atual: normalização relacional Room físico 1 → 2, autorizada pelo usuário,
+baseada na auditoria e na versão 0.3.3. Preservar interface, domínio, IDs, valores,
+metadados e backup lógico 4/leitores 1–4. Registrar e testar a migração transacional
+não destrutiva antes de qualquer distribuição. Sem tabelas especulativas para
+receitas, parcelas, recorrências ou anexos; sem backend/sincronização/permissões de
+rede. Trabalhar em branch de desenvolvimento. Não publicar release nesta etapa;
+a autorização de publicação da 0.3.3 não se estende a esta entrega.
 
 O app Android e a distribuição instalável já existem. Consulte docs/estado.md para verificações e limitações reais. Sincronização e exportação CSV permanecem futuras. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
 

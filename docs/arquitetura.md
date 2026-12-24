@@ -1,9 +1,15 @@
 # Arquitetura proposta
 
-Proposta atual de evolução, ainda não implementada:
-[auditoria de armazenamento e preparação para sincronização](auditoria-armazenamento.md).
-Ela distingue o estado real das decisões futuras e apresenta o plano de migração
-para revisão antes de qualquer alteração física do banco.
+A [auditoria de armazenamento](auditoria-armazenamento.md) registra o diagnóstico
+sobre Room 1 e as propostas para uma futura sincronização.
+
+## Desenvolvimento após 0.3.3: Room 2
+
+A normalização foi autorizada e implementada na branch de desenvolvimento, conforme
+[plano e contrato Room 2](normalizacao-room-2.md). O schema físico passa de 1 para 2;
+backup lógico 4/leitores 1–4, interface e domínio financeiro permanecem. A auditoria
+anterior continua como diagnóstico histórico, não como estado atual da persistência.
+Sem publicação de release ou implementação de sincronização nesta etapa.
 
 ## Plataforma e limites
 

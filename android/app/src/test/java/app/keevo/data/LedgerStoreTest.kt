@@ -1,7 +1,6 @@
 package app.keevo.data
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.keevo.core.*
 import kotlinx.coroutines.runBlocking
@@ -24,7 +23,7 @@ class LedgerStoreTest {
         context.noBackupFilesDir.resolve("before-restore.json").delete()
         open()
     }
-    private fun open() { db = Room.databaseBuilder(context, KeevoDatabase::class.java, databaseName).build(); store = LedgerStore(context, db) }
+    private fun open() { db = KeevoDatabase.builder(context, databaseName).build(); store = LedgerStore(context, db) }
     @After fun teardown() { db.close(); context.deleteDatabase(databaseName) }
     private fun expense(ledger: Ledger) = Expense(space = Space.HOME, categoryId = ledger.categories.first().id, amountCents = 12345, paymentId = "pix")
     @Test fun `save edit and delete survive reopening SQLite`() = runBlocking {
@@ -59,16 +58,22 @@ class LedgerStoreTest {
         val original = store.load()
         assertTrue(runCatching { store.restore(original.copy(expenses = listOf(expense(original).copy(amountCents = -1)))) }.isFailure)
         assertEquals(original, store.load())
+        assertFalse(db.ledger().hasSlot(RECOVERY_SLOT))
         assertFalse(context.noBackupFilesDir.resolve("before-restore.json").exists())
     }
     @Test fun `existing corrupt storage is never silently replaced with seed`() = runBlocking {
-        db.ledger().write(LedgerRow(json = "corrupt"))
+        val initial = store.load()
+        store.update { it.copy(expenses = listOf(expense(initial))) }
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER money_expenses_update")
+        db.openHelper.writableDatabase.execSQL("UPDATE expenses SET amountCents = -1 WHERE slotId = 0")
         assertTrue(runCatching { store.load() }.isFailure)
-        assertEquals("corrupt", db.ledger().read()!!.json)
+        db.openHelper.writableDatabase.query("SELECT amountCents FROM expenses WHERE slotId = 0").use { assertTrue(it.moveToFirst()); assertEquals(-1L, it.getLong(0)) }
     }
     @Test fun `version one stored database is upgraded and survives another reopening`() = runBlocking {
         val old = javaClass.classLoader!!.getResourceAsStream("keevo-v1.json")!!.bufferedReader().use { it.readText() }
-        db.ledger().write(LedgerRow(json = old))
+        db.close()
+        StorageFixtures.oldDatabase(context, databaseName, old)
+        open()
         val migrated = store.load()
         assertEquals(15000L, migrated.expenses.single().amountCents)
         assertEquals("example-car", migrated.expenses.single().vehicleId)
@@ -79,7 +84,7 @@ class LedgerStoreTest {
         val reloaded = store.load()
         assertEquals(migrated.expenses, reloaded.expenses)
         assertEquals(1, reloaded.reminders.size)
-        assertTrue(db.ledger().read()!!.json.contains("\"schemaVersion\": 4"))
+        assertEquals(old, db.ledger().legacy()!!.json)
     }
     @Test fun `selected vehicle drivers catalogs and filters survive offline reopening`() = runBlocking {
         val original = store.load()

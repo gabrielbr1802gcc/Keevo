@@ -1,0 +1,2402 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "7a09f24e7ee1c422438d5c281eb07a5c",
+    "entities": [
+      {
+        "tableName": "storage_slots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "legacy_ledger",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "json",
+            "columnName": "json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "categories",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `space` TEXT NOT NULL, `group` TEXT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL, `updatedAt` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "space",
+            "columnName": "space",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "group",
+            "columnName": "group",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_categories_slotId_id_space",
+            "unique": true,
+            "columnNames": [
+              "slotId",
+              "id",
+              "space"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_slotId_id_space` ON `${TABLE_NAME}` (`slotId`, `id`, `space`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "payments",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `type` TEXT NOT NULL, `name` TEXT NOT NULL, `color` INTEGER NOT NULL, `lastFour` TEXT NOT NULL, `archived` INTEGER NOT NULL, `updatedAt` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "color",
+            "columnName": "color",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastFour",
+            "columnName": "lastFour",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "fuels",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `category` TEXT NOT NULL, `unit` TEXT NOT NULL, `archived` INTEGER NOT NULL, `updatedAt` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unit",
+            "columnName": "unit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "drivers",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL, `note` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "service_types",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "reasons",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "vehicles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL, `updatedAt` TEXT NOT NULL, `type` TEXT NOT NULL, `brand` TEXT NOT NULL, `model` TEXT NOT NULL, `manufactureYear` INTEGER, `modelYear` INTEGER, `propulsion` TEXT NOT NULL, `tankCapacity` TEXT, `distanceUnit` TEXT NOT NULL, `initialOdometer` TEXT, `plate` TEXT NOT NULL, `vin` TEXT NOT NULL, `renavam` TEXT NOT NULL, `acquisitionCents` INTEGER, `saleCents` INTEGER, `acquisitionDate` TEXT, `saleDate` TEXT, `note` TEXT NOT NULL, `speedLimit` INTEGER, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "brand",
+            "columnName": "brand",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "model",
+            "columnName": "model",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "manufactureYear",
+            "columnName": "manufactureYear",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "modelYear",
+            "columnName": "modelYear",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "propulsion",
+            "columnName": "propulsion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tankCapacity",
+            "columnName": "tankCapacity",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "distanceUnit",
+            "columnName": "distanceUnit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "initialOdometer",
+            "columnName": "initialOdometer",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "plate",
+            "columnName": "plate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vin",
+            "columnName": "vin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "renavam",
+            "columnName": "renavam",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "acquisitionCents",
+            "columnName": "acquisitionCents",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "saleCents",
+            "columnName": "saleCents",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "acquisitionDate",
+            "columnName": "acquisitionDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "saleDate",
+            "columnName": "saleDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "speedLimit",
+            "columnName": "speedLimit",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "vehicle_fuels",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `vehicleId` TEXT NOT NULL, `fuelId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `vehicleId`, `fuelId`), FOREIGN KEY(`slotId`, `vehicleId`) REFERENCES `vehicles`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `fuelId`) REFERENCES `fuels`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fuelId",
+            "columnName": "fuelId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "vehicleId",
+            "fuelId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vehicle_fuels_slotId_fuelId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "fuelId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vehicle_fuels_slotId_fuelId` ON `${TABLE_NAME}` (`slotId`, `fuelId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vehicles",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "vehicleId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "fuels",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "fuelId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "vehicle_tanks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `vehicleId` TEXT NOT NULL, `position` INTEGER NOT NULL, `capacity` TEXT NOT NULL, PRIMARY KEY(`slotId`, `vehicleId`, `position`), FOREIGN KEY(`slotId`, `vehicleId`) REFERENCES `vehicles`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "capacity",
+            "columnName": "capacity",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "vehicleId",
+            "position"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "vehicles",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "vehicleId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "merchants",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `kind` TEXT NOT NULL, `address` TEXT NOT NULL, `latitude` TEXT, `longitude` TEXT, `origin` TEXT NOT NULL, `sourceId` TEXT, `archived` INTEGER NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "address",
+            "columnName": "address",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "archived",
+            "columnName": "archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "merchant_sectors",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `merchantId` TEXT NOT NULL, `sector` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `merchantId`, `sector`), FOREIGN KEY(`slotId`, `merchantId`) REFERENCES `merchants`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "merchantId",
+            "columnName": "merchantId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sector",
+            "columnName": "sector",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "merchantId",
+            "sector"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "merchants",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "merchantId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "expenses",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `space` TEXT NOT NULL, `categoryId` TEXT NOT NULL, `amountCents` INTEGER NOT NULL, `currency` TEXT NOT NULL, `occurredAt` TEXT NOT NULL, `zoneId` TEXT NOT NULL, `paymentId` TEXT NOT NULL, `merchantId` TEXT, `vehicleId` TEXT, `note` TEXT NOT NULL, `place` TEXT NOT NULL, `latitude` TEXT, `longitude` TEXT, `fuelLiters` TEXT, `odometer` TEXT, `fuelType` TEXT NOT NULL, `fullTank` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `entryKind` TEXT, `unitPrice` TEXT, `missedPrevious` INTEGER NOT NULL, `importKey` TEXT, `driverId` TEXT, `fuelId` TEXT, `fuelUnit` TEXT NOT NULL, `distanceUnit` TEXT NOT NULL, `discountCents` INTEGER NOT NULL, `reasonId` TEXT, `timeKnown` INTEGER NOT NULL, `description` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `categoryId`, `space`) REFERENCES `categories`(`slotId`, `id`, `space`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `paymentId`) REFERENCES `payments`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `merchantId`) REFERENCES `merchants`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `vehicleId`) REFERENCES `vehicles`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `driverId`) REFERENCES `drivers`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `fuelId`) REFERENCES `fuels`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `reasonId`) REFERENCES `reasons`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "space",
+            "columnName": "space",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categoryId",
+            "columnName": "categoryId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountCents",
+            "columnName": "amountCents",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "occurredAt",
+            "columnName": "occurredAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zoneId",
+            "columnName": "zoneId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paymentId",
+            "columnName": "paymentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "merchantId",
+            "columnName": "merchantId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicleId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "place",
+            "columnName": "place",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fuelLiters",
+            "columnName": "fuelLiters",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "odometer",
+            "columnName": "odometer",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fuelType",
+            "columnName": "fuelType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fullTank",
+            "columnName": "fullTank",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryKind",
+            "columnName": "entryKind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "unitPrice",
+            "columnName": "unitPrice",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "missedPrevious",
+            "columnName": "missedPrevious",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importKey",
+            "columnName": "importKey",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driverId",
+            "columnName": "driverId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fuelId",
+            "columnName": "fuelId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fuelUnit",
+            "columnName": "fuelUnit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceUnit",
+            "columnName": "distanceUnit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "discountCents",
+            "columnName": "discountCents",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reasonId",
+            "columnName": "reasonId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "timeKnown",
+            "columnName": "timeKnown",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_expenses_slotId_occurredAt",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "occurredAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_occurredAt` ON `${TABLE_NAME}` (`slotId`, `occurredAt`)"
+          },
+          {
+            "name": "index_expenses_slotId_vehicleId_occurredAt",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "vehicleId",
+              "occurredAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_vehicleId_occurredAt` ON `${TABLE_NAME}` (`slotId`, `vehicleId`, `occurredAt`)"
+          },
+          {
+            "name": "index_expenses_slotId_importKey",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "importKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_importKey` ON `${TABLE_NAME}` (`slotId`, `importKey`)"
+          },
+          {
+            "name": "index_expenses_slotId_categoryId_space",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "categoryId",
+              "space"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_categoryId_space` ON `${TABLE_NAME}` (`slotId`, `categoryId`, `space`)"
+          },
+          {
+            "name": "index_expenses_slotId_paymentId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "paymentId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_paymentId` ON `${TABLE_NAME}` (`slotId`, `paymentId`)"
+          },
+          {
+            "name": "index_expenses_slotId_merchantId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "merchantId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_merchantId` ON `${TABLE_NAME}` (`slotId`, `merchantId`)"
+          },
+          {
+            "name": "index_expenses_slotId_driverId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "driverId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_driverId` ON `${TABLE_NAME}` (`slotId`, `driverId`)"
+          },
+          {
+            "name": "index_expenses_slotId_fuelId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "fuelId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_fuelId` ON `${TABLE_NAME}` (`slotId`, `fuelId`)"
+          },
+          {
+            "name": "index_expenses_slotId_reasonId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "reasonId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_expenses_slotId_reasonId` ON `${TABLE_NAME}` (`slotId`, `reasonId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "categories",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "categoryId",
+              "space"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id",
+              "space"
+            ]
+          },
+          {
+            "table": "payments",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "paymentId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "merchants",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "merchantId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "vehicles",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "vehicleId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "drivers",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "driverId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "fuels",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "fuelId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "reasons",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "reasonId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "service_items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `expenseId` TEXT NOT NULL, `position` INTEGER NOT NULL, `id` TEXT NOT NULL, `serviceTypeId` TEXT, `name` TEXT NOT NULL, `amountCents` INTEGER NOT NULL, `sourceId` TEXT, PRIMARY KEY(`slotId`, `expenseId`, `position`), FOREIGN KEY(`slotId`, `expenseId`) REFERENCES `expenses`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `serviceTypeId`) REFERENCES `service_types`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expenseId",
+            "columnName": "expenseId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serviceTypeId",
+            "columnName": "serviceTypeId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountCents",
+            "columnName": "amountCents",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "expenseId",
+            "position"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_service_items_slotId_serviceTypeId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "serviceTypeId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_service_items_slotId_serviceTypeId` ON `${TABLE_NAME}` (`slotId`, `serviceTypeId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "expenses",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "expenseId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "service_types",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "serviceTypeId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "external_sources",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `expenseId` TEXT NOT NULL, `provider` TEXT NOT NULL, `kind` TEXT NOT NULL, `recordId` TEXT NOT NULL, `vehicleId` TEXT NOT NULL, `scope` TEXT NOT NULL, `fingerprint` TEXT NOT NULL, `originalUniqueId` TEXT, `originalDate` TEXT, `suppliedVolume` TEXT, `suppliedTotal` TEXT, `suppliedPrice` TEXT, `volumeDerived` INTEGER NOT NULL, `importedAt` TEXT NOT NULL, `sourceModifiedAt` TEXT, `originalPayment` TEXT, `originalDriver` TEXT, `originalRecordId` TEXT, `sourceKey` TEXT NOT NULL, PRIMARY KEY(`slotId`, `expenseId`), FOREIGN KEY(`slotId`, `expenseId`) REFERENCES `expenses`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expenseId",
+            "columnName": "expenseId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "provider",
+            "columnName": "provider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordId",
+            "columnName": "recordId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scope",
+            "columnName": "scope",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fingerprint",
+            "columnName": "fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalUniqueId",
+            "columnName": "originalUniqueId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "originalDate",
+            "columnName": "originalDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "suppliedVolume",
+            "columnName": "suppliedVolume",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "suppliedTotal",
+            "columnName": "suppliedTotal",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "suppliedPrice",
+            "columnName": "suppliedPrice",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "volumeDerived",
+            "columnName": "volumeDerived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importedAt",
+            "columnName": "importedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceModifiedAt",
+            "columnName": "sourceModifiedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "originalPayment",
+            "columnName": "originalPayment",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "originalDriver",
+            "columnName": "originalDriver",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "originalRecordId",
+            "columnName": "originalRecordId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceKey",
+            "columnName": "sourceKey",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "expenseId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_external_sources_slotId_sourceKey",
+            "unique": true,
+            "columnNames": [
+              "slotId",
+              "sourceKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_external_sources_slotId_sourceKey` ON `${TABLE_NAME}` (`slotId`, `sourceKey`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "expenses",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "expenseId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "reminders",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `title` TEXT NOT NULL, `space` TEXT NOT NULL, `vehicleId` TEXT, `dueDate` TEXT, `dueOdometer` TEXT, `distanceUnit` TEXT NOT NULL, `repeatDays` INTEGER, `completed` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `vehicleId`) REFERENCES `vehicles`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "space",
+            "columnName": "space",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicleId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dueDate",
+            "columnName": "dueDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dueOdometer",
+            "columnName": "dueOdometer",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "distanceUnit",
+            "columnName": "distanceUnit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repeatDays",
+            "columnName": "repeatDays",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "completed",
+            "columnName": "completed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_reminders_slotId_vehicleId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "vehicleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_slotId_vehicleId` ON `${TABLE_NAME}` (`slotId`, `vehicleId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "vehicles",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "vehicleId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "vehicle_mappings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `provider` TEXT NOT NULL, `externalVehicleId` TEXT NOT NULL, `vehicleId` TEXT NOT NULL, `scope` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `provider`, `scope`, `externalVehicleId`), FOREIGN KEY(`slotId`, `vehicleId`) REFERENCES `vehicles`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "provider",
+            "columnName": "provider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "externalVehicleId",
+            "columnName": "externalVehicleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scope",
+            "columnName": "scope",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "provider",
+            "scope",
+            "externalVehicleId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vehicle_mappings_slotId_vehicleId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "vehicleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vehicle_mappings_slotId_vehicleId` ON `${TABLE_NAME}` (`slotId`, `vehicleId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "vehicles",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "vehicleId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "local_preferences",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `theme` TEXT NOT NULL, `startScreen` TEXT NOT NULL, `defaultSpace` TEXT NOT NULL, `hideAmounts` INTEGER NOT NULL, `showMerchant` INTEGER NOT NULL, `showPayment` INTEGER NOT NULL, `showTime` INTEGER NOT NULL, `newestFirst` INTEGER NOT NULL, `selectedVehicleId` TEXT, `notificationsEnabled` INTEGER NOT NULL, `defaultDriverId` TEXT, `showDriver` INTEGER NOT NULL, `reminderLeadDays` INTEGER NOT NULL, `reminderLeadDistance` TEXT NOT NULL, PRIMARY KEY(`slotId`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `selectedVehicleId`) REFERENCES `vehicles`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `defaultDriverId`) REFERENCES `drivers`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "theme",
+            "columnName": "theme",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startScreen",
+            "columnName": "startScreen",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultSpace",
+            "columnName": "defaultSpace",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hideAmounts",
+            "columnName": "hideAmounts",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "showMerchant",
+            "columnName": "showMerchant",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "showPayment",
+            "columnName": "showPayment",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "showTime",
+            "columnName": "showTime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "newestFirst",
+            "columnName": "newestFirst",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "selectedVehicleId",
+            "columnName": "selectedVehicleId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "notificationsEnabled",
+            "columnName": "notificationsEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultDriverId",
+            "columnName": "defaultDriverId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "showDriver",
+            "columnName": "showDriver",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reminderLeadDays",
+            "columnName": "reminderLeadDays",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reminderLeadDistance",
+            "columnName": "reminderLeadDistance",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_local_preferences_slotId_selectedVehicleId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "selectedVehicleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_preferences_slotId_selectedVehicleId` ON `${TABLE_NAME}` (`slotId`, `selectedVehicleId`)"
+          },
+          {
+            "name": "index_local_preferences_slotId_defaultDriverId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "defaultDriverId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_preferences_slotId_defaultDriverId` ON `${TABLE_NAME}` (`slotId`, `defaultDriverId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "vehicles",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "selectedVehicleId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          },
+          {
+            "table": "drivers",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "defaultDriverId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "local_filters",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `owner` TEXT NOT NULL, `space` TEXT, `from` TEXT NOT NULL, `until` TEXT NOT NULL, `merchantNone` INTEGER NOT NULL, `vehicleNone` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `owner`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "space",
+            "columnName": "space",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "from",
+            "columnName": "from",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "until",
+            "columnName": "until",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "merchantNone",
+            "columnName": "merchantNone",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleNone",
+            "columnName": "vehicleNone",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "owner"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "filter_categories",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `owner` TEXT NOT NULL, `categoryId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `owner`, `categoryId`), FOREIGN KEY(`slotId`, `owner`) REFERENCES `local_filters`(`slotId`, `owner`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `categoryId`) REFERENCES `categories`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categoryId",
+            "columnName": "categoryId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "owner",
+            "categoryId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_filter_categories_slotId_categoryId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "categoryId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_filter_categories_slotId_categoryId` ON `${TABLE_NAME}` (`slotId`, `categoryId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "local_filters",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "owner"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "owner"
+            ]
+          },
+          {
+            "table": "categories",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "categoryId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "filter_payments",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `owner` TEXT NOT NULL, `paymentId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `owner`, `paymentId`), FOREIGN KEY(`slotId`, `owner`) REFERENCES `local_filters`(`slotId`, `owner`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `paymentId`) REFERENCES `payments`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paymentId",
+            "columnName": "paymentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "owner",
+            "paymentId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_filter_payments_slotId_paymentId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "paymentId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_filter_payments_slotId_paymentId` ON `${TABLE_NAME}` (`slotId`, `paymentId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "local_filters",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "owner"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "owner"
+            ]
+          },
+          {
+            "table": "payments",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "paymentId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "filter_merchants",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `owner` TEXT NOT NULL, `merchantId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `owner`, `merchantId`), FOREIGN KEY(`slotId`, `owner`) REFERENCES `local_filters`(`slotId`, `owner`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `merchantId`) REFERENCES `merchants`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "merchantId",
+            "columnName": "merchantId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "owner",
+            "merchantId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_filter_merchants_slotId_merchantId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "merchantId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_filter_merchants_slotId_merchantId` ON `${TABLE_NAME}` (`slotId`, `merchantId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "local_filters",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "owner"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "owner"
+            ]
+          },
+          {
+            "table": "merchants",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "merchantId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "filter_vehicles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `owner` TEXT NOT NULL, `vehicleId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `owner`, `vehicleId`), FOREIGN KEY(`slotId`, `owner`) REFERENCES `local_filters`(`slotId`, `owner`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `vehicleId`) REFERENCES `vehicles`(`slotId`, `id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "owner",
+            "vehicleId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_filter_vehicles_slotId_vehicleId",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "vehicleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_filter_vehicles_slotId_vehicleId` ON `${TABLE_NAME}` (`slotId`, `vehicleId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "local_filters",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "owner"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "owner"
+            ]
+          },
+          {
+            "table": "vehicles",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "vehicleId"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "report_presets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slotId` INTEGER NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `grouping` TEXT NOT NULL, `metric` TEXT NOT NULL, `filterOwner` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`slotId`, `id`), FOREIGN KEY(`slotId`) REFERENCES `storage_slots`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`slotId`, `filterOwner`) REFERENCES `local_filters`(`slotId`, `owner`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "slotId",
+            "columnName": "slotId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grouping",
+            "columnName": "grouping",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "metric",
+            "columnName": "metric",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "filterOwner",
+            "columnName": "filterOwner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slotId",
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_report_presets_slotId_filterOwner",
+            "unique": false,
+            "columnNames": [
+              "slotId",
+              "filterOwner"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_report_presets_slotId_filterOwner` ON `${TABLE_NAME}` (`slotId`, `filterOwner`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "storage_slots",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "local_filters",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "slotId",
+              "filterOwner"
+            ],
+            "referencedColumns": [
+              "slotId",
+              "owner"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7a09f24e7ee1c422438d5c281eb07a5c')"
+    ]
+  }
+}
