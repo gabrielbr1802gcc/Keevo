@@ -49,7 +49,14 @@ Um contrato compartilhado de filtros deve alimentar totais, séries, agrupamento
 
 Relatórios usam tempo da ocorrência, não createdAt. Consultas devem definir fuso e intervalos. Testar fronteira de mês, compra retroativa, estabelecimento ausente e filtros vazios. Exportação CSV futura consome o mesmo contrato.
 
-## Sincronização posterior
+## Sincronização privada em desenvolvimento
+
+O servidor JVM é um projeto Gradle próprio em `server/` e reutiliza `android/core`.
+A API v1 usa identidade de conjunto, credencial individual, revisão por agregado,
+outbox, recibos, tombstones e histórico incremental. Room 3 adiciona somente o
+estado de sincronização à base Room 2. Consulte [contrato e limites](sincronizacao-privada.md).
+
+## Planejamento original de sincronização
 
 Não construir backend nesta etapa. Preparar limites de repositório e IDs independentes do banco. Antes de sincronizar: definir escopo da casa compartilhada, autenticação, autorização entre membros, criptografia em trânsito/repouso ou ponta a ponta conforme modelo de ameaça, revogação, exclusão, conflitos e retenção.
 

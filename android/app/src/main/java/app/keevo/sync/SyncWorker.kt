@@ -1,0 +1,136 @@
+package app.keevo.sync
+
+import android.content.Context
+import androidx.work.*
+import app.keevo.data.KeevoDatabase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
+
+internal object PrivateSync {
+    private val runs = Mutex()
+    private val generation = MutableStateFlow(0L)
+    val updates = generation.asStateFlow()
+    private fun changed() { generation.update { it + 1 } }
+    private const val PERIODIC = "keevo-private-sync-periodic"
+    private const val IMMEDIATE = "keevo-private-sync-immediate"
+
+    suspend fun pair(context: Context, endpoint: String, invitation: String, deviceName: String, publish: Boolean) = runs.withLock {
+        withDatabase(context) { db ->
+            val journal = SyncJournal(db)
+            check(journal.session() == null)
+            val network = localSyncNetwork(context) ?: throw IOException("Sem rede local disponível.")
+            val pair = SyncTransport(endpoint, network).pair(invitation.trim(), deviceName.trim())
+            require(UUID.fromString(pair.datasetId).toString() == pair.datasetId && UUID.fromString(pair.deviceId).toString() == pair.deviceId)
+            require(pair.token.matches(Regex("[A-Za-z0-9_-]{43}")))
+            val vault = SyncCredentials(context)
+            vault.save(ConnectionProfile(endpoint.trim(), pair))
+            try { journal.start(pair, publish) }
+            catch (e: Exception) { vault.clear(); throw e }
+        }
+        changed()
+        schedule(context)
+    }
+    suspend fun detach(context: Context) = runs.withLock {
+        withDatabase(context) { SyncJournal(it).detach() }
+        SyncCredentials(context).clear()
+        val work = WorkManager.getInstance(context)
+        work.cancelUniqueWork(PERIODIC)
+        work.cancelUniqueWork(IMMEDIATE)
+        changed()
+    }
+    suspend fun acceptServer(context: Context) = runs.withLock {
+        withDatabase(context) { SyncJournal(it).acceptServer() }
+        changed()
+        enqueue(context)
+    }
+    fun schedule(context: Context) { ensurePeriodic(context); enqueue(context) }
+    fun ensurePeriodic(context: Context) {
+        // CONNECTED can require internet validation on Android, even when the LAN is usable.
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+    suspend fun retryTls(context: Context) = runs.withLock {
+        withDatabase(context) { SyncJournal(it).retryTls() }
+        changed()
+        enqueue(context)
+    }
+    fun enqueue(context: Context) {
+        val request = OneTimeWorkRequestBuilder<SyncWorker>().build()
+        WorkManager.getInstance(context).enqueueUniqueWork(IMMEDIATE, ExistingWorkPolicy.KEEP, request)
+    }
+
+    private suspend inline fun <T> withDatabase(context: Context, block: (KeevoDatabase) -> T): T {
+        val database = KeevoDatabase.builder(context).build()
+        try { return block(database) } finally { database.close() }
+    }
+
+    suspend fun status(context: Context): SyncSession? = withDatabase(context) { SyncJournal(it).session() }
+
+    suspend fun run(context: Context): ListenableWorker.Result = try { runLocked(context) } finally { changed() }
+
+    private suspend fun runLocked(context: Context): ListenableWorker.Result = runs.withLock {
+        withDatabase(context) { db ->
+            val journal = SyncJournal(db)
+            val session = journal.session() ?: return@withLock ListenableWorker.Result.success()
+            if (session.blocked != null) return@withLock ListenableWorker.Result.success()
+            try {
+                val profile = SyncCredentials(context).read()
+                if (profile == null || profile.pairing.datasetId != session.datasetId || profile.pairing.deviceId != session.deviceId) {
+                    journal.block(session, "credentials")
+                    return@withLock ListenableWorker.Result.success()
+                }
+                val network = localSyncNetwork(context) ?: return@withLock ListenableWorker.Result.retry()
+                val client = SyncTransport(profile.endpoint, network)
+                for (round in 1..32) {
+                    val state = journal.session() ?: break
+                    if (state.blocked != null) break
+                    // Recover any previously sent request before consuming remote state.
+                    if (state.acknowledged == null && (state.mode == PUBLISH || state.pending != null)) {
+                        val request = journal.prepare(state) ?: break
+                        journal.acknowledge(state, request, client.push(profile.pairing, request))
+                        continue
+                    }
+                    val page = client.pull(profile.pairing, state.cursor)
+                    if (!journal.applyPage(state, page)) break
+                    if (page.batches.isNotEmpty()) continue
+                    val request = journal.prepare(state) ?: break
+                    journal.acknowledge(state, request, client.push(profile.pairing, request))
+                }
+                val pending = journal.session()
+                if (pending?.acknowledged != null && pending.blocked == null) ListenableWorker.Result.retry() else ListenableWorker.Result.success()
+            } catch (e: CancellationException) { throw e }
+            catch (e: SyncHttpFailure) {
+                when (e.status) {
+                    401, 403 -> journal.block(session, "credentials")
+                    409 -> journal.block(session, if (e.code == null) "conflict" else "protocol", rejected = e.code == null)
+                    400, 413 -> journal.block(session, if (e.status == 413) "limit" else "invalid", rejected = true)
+                    in 500..599, 429 -> return@withLock ListenableWorker.Result.retry()
+                    else -> journal.block(session, "protocol")
+                }
+                ListenableWorker.Result.success()
+            } catch (_: SSLHandshakeException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
+            catch (_: SSLPeerUnverifiedException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
+            catch (_: IOException) { ListenableWorker.Result.retry() }
+            catch (_: kotlinx.serialization.SerializationException) {
+                journal.block(session, "protocol"); ListenableWorker.Result.success()
+            } catch (_: java.security.GeneralSecurityException) {
+                journal.block(session, "credentials"); ListenableWorker.Result.success()
+            } catch (_: IllegalArgumentException) {
+                journal.block(session, "protocol"); ListenableWorker.Result.success()
+            }
+        }
+    }
+}
+
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = PrivateSync.run(applicationContext)
+}

@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.keevo.core.*
 import app.keevo.data.LedgerStore
+import app.keevo.sync.PrivateSync
+import app.keevo.sync.SyncSession
 import app.keevo.reminders.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +35,36 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     private val _loadError = MutableStateFlow(false)
     val loadError = _loadError.asStateFlow()
     private val operations = Mutex()
-    init { load() }
+    private val _sync = MutableStateFlow<SyncSession?>(null)
+    internal val sync = _sync.asStateFlow()
+    init {
+        load()
+        viewModelScope.launch {
+            PrivateSync.updates.collect { generation ->
+                operation {
+                    _sync.value = withContext(Dispatchers.IO) { PrivateSync.status(getApplication()) }
+                    if (generation == 0L && _sync.value != null) PrivateSync.ensurePeriodic(getApplication())
+                    if (generation > 0 && _ledger.value != null) {
+                        val current = store.load()
+                        if (current != _ledger.value) { _ledger.value = current; schedule(current) }
+                    }
+                }
+            }
+        }
+    }
+    internal fun pairSync(host: String, invitation: String, name: String, publish: Boolean) = operation {
+        try { withContext(Dispatchers.IO) { PrivateSync.pair(getApplication(), host, invitation, name, publish) } }
+        catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            notify("Não foi possível parear. Confira o endereço HTTPS, o certificado e se o convite está válido.")
+        }
+    }
+    internal fun detachSync() = operation { withContext(Dispatchers.IO) { PrivateSync.detach(getApplication()) } }
+    internal fun acceptSyncServer() = operation { withContext(Dispatchers.IO) { PrivateSync.acceptServer(getApplication()) } }
+    internal fun syncNow() = operation {
+        if (_sync.value?.blocked == "tls") withContext(Dispatchers.IO) { PrivateSync.retryTls(getApplication()) }
+        else PrivateSync.enqueue(getApplication())
+    }
     fun clearMessage() { _message.value = null }
     fun notify(text: String) { _message.value = text }
     private fun operation(action: suspend () -> Unit) {

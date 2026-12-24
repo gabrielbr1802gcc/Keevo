@@ -39,7 +39,7 @@ class RoomNormalizationTest {
         val actual = data.load()
         assertEquals(expected, actual)
         assertEquals(text, db.ledger().legacy()!!.json)
-        assertEquals(2, db.openHelper.readableDatabase.version)
+        assertEquals(3, db.openHelper.readableDatabase.version)
         assertFinancialEquivalence(expected, actual)
         assertEquals(expected, Backups.decode(Backups.encode(actual)))
         db.close()

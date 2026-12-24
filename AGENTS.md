@@ -4,15 +4,14 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
-Etapa atual: normalização relacional Room físico 1 → 2, autorizada pelo usuário,
-baseada na auditoria e na versão 0.3.3. Preservar interface, domínio, IDs, valores,
-metadados e backup lógico 4/leitores 1–4. Registrar e testar a migração transacional
-não destrutiva antes de qualquer distribuição. Sem tabelas especulativas para
-receitas, parcelas, recorrências ou anexos; sem backend/sincronização/permissões de
-rede. Trabalhar em branch de desenvolvimento. Não publicar release nesta etapa;
-a autorização de publicação da 0.3.3 não se estende a esta entrega.
+Etapa atual: sincronização privada na branch `dev/private-sync`, derivada do
+Room 2. Manter o app offline por padrão, os IDs e centavos do core e a leitura
+de backups lógicos 1–4. Room 3 só acrescenta o estado transacional de sync.
+Usar HTTPS com validação de cadeia e nome, segredos externos e testes sintéticos.
+Preservar a v0.3.3 publicada. Esta etapa usa a branch de desenvolvimento e uma
+distribuição local para avaliação, conforme [contrato](docs/sincronizacao-privada.md).
 
-O app Android e a distribuição instalável já existem. Consulte docs/estado.md para verificações e limitações reais. Sincronização e exportação CSV permanecem futuras. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
+O app Android e a distribuição instalável já existem. Consulte docs/estado.md para verificações e limitações reais. A exportação CSV permanece futura. A sincronização desta branch continua em validação para implantação privada. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
 
 ## Antes de implementar
 

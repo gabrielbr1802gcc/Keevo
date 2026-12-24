@@ -6,11 +6,15 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
+## Private synchronization development
+
+The development branch adds an opt-in Android sync client and a standalone Kotlin/Ktor server for a private LAN. Pairing requires a one-time operator invitation and trusted HTTPS. The server validates individual aggregate revisions using the existing Kotlin domain rules. Device credentials and preferences stay outside synced financial data. See the [protocol and limits](docs/sincronizacao-privada.md) and [server installation template](server/README.md).
+
 ## Storage development after 0.3.3
 
-This development branch normalizes local storage from Room schema 1 to 2 while keeping the existing UI and backup schema 4 (readers for 1–4). Migration preserves IDs, relationships, amounts, ordering and import metadata, with no destructive fallback. Writes update changed relational rows; pre-restore recovery is atomic within SQLite. The original document remains private as a migration reference.
+The local storage migration normalizes Room schema 1 to 2 while keeping the existing UI and backup schema 4 (readers for 1–4). Migration preserves IDs, relationships, amounts, ordering and import metadata, with no destructive fallback. Writes update changed relational rows; pre-restore recovery is atomic within SQLite. The original document remains private as a migration reference.
 
-The public 0.3.3 release is unchanged. No server, synchronization, new network permission, income, installments or attachment functionality is part of this work. See the [migration contract and limitations](docs/normalizacao-room-2.md). Older APKs cannot open a schema-2 database; do not downgrade or uninstall to test this branch.
+The published 0.3.3 uses Room 1. The sync development build adds a Room 2 to 3 migration for its journal. Older APKs cannot open a database migrated by the development build. See the [Room 2 migration contract](docs/normalizacao-room-2.md).
 
 ## New in 0.3.3
 

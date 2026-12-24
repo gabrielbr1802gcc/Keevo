@@ -2,6 +2,7 @@ package app.keevo.data
 
 import androidx.room.*
 import app.keevo.core.*
+import app.keevo.sync.*
 
 @Database(entities = [
     StorageSlotRow::class,
@@ -28,13 +29,18 @@ import app.keevo.core.*
     FilterPaymentRow::class,
     FilterMerchantRow::class,
     FilterVehicleRow::class,
-    PresetRow::class
-], version = 2, exportSchema = true)
+    PresetRow::class,
+    SyncSession::class,
+    RemoteAggregate::class,
+    OutboxKey::class,
+    PendingChunk::class
+], version = 3, exportSchema = true)
 abstract class KeevoDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
+    internal abstract fun sync(): SyncDao
     companion object {
         fun builder(context: android.content.Context, name: String = "keevo.db") =
-            Room.databaseBuilder(context, KeevoDatabase::class.java, name).addMigrations(NormalizationMigration()).addCallback(object : Callback() {
+            Room.databaseBuilder(context, KeevoDatabase::class.java, name).addMigrations(NormalizationMigration(), SyncMigration).addCallback(object : Callback() {
                 override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                     Schema2Sql.installChecks(db)
                     db.execSQL("INSERT INTO storage_slots(id) VALUES (?)", arrayOf(ACTIVE_SLOT))

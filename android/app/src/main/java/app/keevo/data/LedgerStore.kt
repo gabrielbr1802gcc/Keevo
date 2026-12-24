@@ -3,6 +3,7 @@ package app.keevo.data
 import android.content.Context
 import androidx.room.withTransaction
 import app.keevo.core.*
+import app.keevo.sync.markLocalChanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,9 +33,11 @@ class LedgerStore internal constructor(
         db.withTransaction {
             Schema2Sql.checkReferences(db.openHelper.writableDatabase)
             val before = activeRows()
-            val next = transform(before.validated())
+            val previous = before.validated()
+            val next = transform(previous)
             Backups.validate(next)
             db.ledger().writeRows(before, LedgerRows.from(next, ACTIVE_SLOT))
+            db.sync().markLocalChanges(previous, next)
             Schema2Sql.checkReferences(db.openHelper.writableDatabase)
             next
         }
@@ -43,6 +46,7 @@ class LedgerStore internal constructor(
         // No JSON encoding here: live/recovery states aren't limited by export size.
         Backups.validate(replacement)
         db.withTransaction {
+            check(db.sync().session() == null) { "Desvincule a sincronização antes de restaurar um backup." }
             Schema2Sql.checkReferences(db.openHelper.writableDatabase)
             val before = activeRows()
             val previous = before.validated()

@@ -1,4 +1,23 @@
-# Estado — desenvolvimento relacional após 0.3.3
+# Estado — sincronização privada em desenvolvimento
+
+| Componente | Estado verificado |
+| --- | --- |
+| Room 2 | Base preservada no commit local `4323d2c`. Migração física 1 → 2, IDs, integridade financeira, recuperação e JSON 1–4 validados por testes sintéticos. |
+| Contrato v1 | Implementado no core. Revisões por agregado, recibo idempotente, tombstones, cursor de lotes, proteção de bootstrap e estado local separado. |
+| Backend Ktor/SQLite | Build local e quatro testes aprovados. Pareamento, autenticação, revogação, concorrência e rollback verificados. TLS real em loopback aprovou certificado confiável e recusou CA desconhecida, nome diferente e HTTP. |
+| Android | Implementado com Room 3, outbox transacional, WorkManager e credenciais protegidas. Seis testes novos de integração local verificam migração, reconexão, edição durante envio, conflito, rollback e lotes grandes. |
+| Debian e dispositivos | Template systemd e instruções disponíveis. Configuração real de TLS/firewall, instalação e teste de dois dispositivos em LAN ou VPN permanecem pendentes. |
+
+As suítes passaram com 77 testes de core, 79 Android/Robolectric e 4 do servidor.
+A verificação Android de armazenamento usa bancos sintéticos. Keystore, roteamento
+Wi-Fi/VPN, permissões de rede e execução periódica em aparelho físico ainda precisam
+ser verificados no ambiente de destino. O teste de TLS usou um processo real do
+backend e um certificado sintético em loopback. [Contrato e limites](sincronizacao-privada.md)
+
+A implementação está na branch local `dev/private-sync`, derivada da branch
+`dev/room-2-normalization`. A publicação 0.3.3 permanece em `c777f4c`.
+
+## Histórico — desenvolvimento relacional após 0.3.3
 
 A release pública 0.3.3 permanece inalterada. Esta branch implementa Room físico 2,
 migração não destrutiva 1→2, escrita diferencial e recuperação relacional atômica.
