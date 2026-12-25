@@ -53,3 +53,13 @@ Send the invitation to the intended device through a private channel. It is a
 single-use secret valid for ten minutes. Run `invite` in an operator terminal
 rather than redirecting it to logs. If pairing succeeds on the server but the
 response is lost, revoke that unused device and issue a new invitation.
+
+## Connect an Android device
+
+Open **Ajustes → Sincronização privada** and enter the server's HTTPS origin.
+Follow the [CA fingerprint and connection check](../docs/tls-ca-privada.md)
+before submitting the invite. For a populated dataset, export a local Keevo
+backup first and choose **Entrar em conjunto existente**. When the server
+replica is applied, it becomes the active shared history and the previous
+local state goes into the app's recovery slot. Review any local-only entries
+before joining. Use **Publicar em servidor vazio** only for initial setup.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-rc.1
+
+- Optional private synchronization over trusted HTTPS, with device pairing, offline changes and explicit conflict handling. A server profile can use Android's system trust or an imported private CA.
+- Standalone Kotlin/Ktor server for self-hosting on a private network. See the [Debian 13 deployment guide](server/README.md).
+- Non-destructive Room migrations from 1 through 2 to 3 preserve local financial records and settings. The JSON backup format remains at schema 4 and still reads schemas 1–4.
+- The signed APK updates 0.3.3 in place. Keevo Dev remains a separate installation. Export a backup before upgrading: 0.3.3 cannot open the upgraded database.
+
 ## 0.3.3
 
 - Visual payment color picker with saturation, brightness, hue, suggestions and optional hexadecimal input.

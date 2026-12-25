@@ -1,4 +1,4 @@
-# Confiança TLS privada no Keevo Dev
+# Confiança TLS privada no Keevo
 
 O perfil de sincronização registra uma origem HTTPS, composta de nome ou IP e
 porta. O modo **Padrão do sistema** usa as CAs de fábrica/gerenciadas pelo sistema
@@ -68,7 +68,7 @@ estável. Para compilar localmente com JDK 17:
 ./android/gradlew -p android :app:assembleDebug
 ```
 
-A v0.3.3 pública continua instalável no mesmo aparelho. Para validar em aparelho
+A versão oficial continua instalável no mesmo aparelho. Para validar em aparelho
 físico, use um conjunto de sincronização e dados de teste.
 
 Referências: [seletor de documentos Android](https://developer.android.com/guide/topics/providers/document-provider) e [configuração de segurança de rede](https://developer.android.com/privacy-and-security/security-config).
@@ -87,5 +87,6 @@ o novo certificado.
 Passaram 77 testes de core, 83 Android/JVM/Robolectric e 4 do backend. O lint
 registrou zero erros e oito avisos preexistentes. O APK debug foi conferido com
 `aapt` e `apksigner`. O pacote `app.keevo.dev` inclui somente as CAs de sistema como
-âncoras globais e não inclui certificados importados ou chaves. Instalação,
-Keystore e sincronização de ponta a ponta em aparelho físico continuam pendentes.
+âncoras globais e não inclui certificados importados ou chaves. O mantenedor
+confirmou a importação, o primeiro pareamento e o envio inicial com Keevo Dev em
+aparelho físico. Veja a [validação da RC oficial](estado.md).

@@ -6,15 +6,13 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
-## Private synchronization development
+## 0.4.0 release candidate
 
-The development branch adds an opt-in Android sync client and a standalone Kotlin/Ktor server for a private LAN. Pairing requires a one-time operator invitation and trusted HTTPS. Keevo Dev can import a private CA scoped to one server profile. See the [CA setup and fingerprint check](docs/tls-ca-privada.md). The server validates individual aggregate revisions using the existing Kotlin domain rules. Device credentials and preferences stay outside synced financial data. See the [protocol and limits](docs/sincronizacao-privada.md) and [server installation template](server/README.md).
+[Download Keevo 0.4.0-rc.1](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.1). Install it over 0.3.3 to keep your local data. Export a JSON backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
 
-## Storage development after 0.3.3
+Private sync is opt-in. Keevo works offline with no server configured. Pairing requires a one-time operator invitation and trusted HTTPS. You can import a private CA scoped to your server profile. See the [CA setup and fingerprint check](docs/tls-ca-privada.md), [Debian 13 deployment guide](server/README.md) and [protocol and limits](docs/sincronizacao-privada.md).
 
-The local storage migration normalizes Room schema 1 to 2 while keeping the existing UI and backup schema 4 (readers for 1–4). Migration preserves IDs, relationships, amounts, ordering and import metadata, with no destructive fallback. Writes update changed relational rows; pre-restore recovery is atomic within SQLite. The original document remains private as a migration reference.
-
-The published 0.3.3 uses Room 1. The sync development build adds a Room 2 to 3 migration for its journal. Older APKs cannot open a database migrated by the development build. See the [Room 2 migration contract](docs/normalizacao-room-2.md).
+Room upgrades schema 1 through 2 to 3, preserving IDs, relationships, amounts, ordering, and import metadata. The JSON backup format remains at schema 4 and reads schemas 1–4. Device credentials and server trust settings stay outside financial backups. See the [normalization and recovery contract](docs/normalizacao-room-2.md).
 
 ## New in 0.3.3
 

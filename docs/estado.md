@@ -1,4 +1,35 @@
-# Estado — sincronização privada em desenvolvimento
+# Estado — Keevo 0.4.0-rc.1
+
+A pré-release usa `app.keevo`, versionCode 7 e o certificado de assinatura
+da v0.3.3. Keevo Dev mantém `app.keevo.dev` e armazenamento independente.
+A sincronização continua opcional e usa o protocolo v1.
+
+## Validação da pré-release
+
+- Core Kotlin com 77 testes, Android/Robolectric com 83 e servidor com 4.
+  Todos passaram, incluindo migrações, restauração, sincronização e TLS.
+  `lintDebug` passou com oito avisos e zero erros. `lintVitalRelease` e
+  `assembleRelease` passaram.
+- No emulador Android 15, instalamos o APK publicado da v0.3.3 e
+  preenchemos o Room 1 com dados sintéticos. Instalamos a RC por cima com
+  `adb install -r`. A mesma instalação abriu offline com Room 3. Foram
+  preservados três lançamentos, 50.322 centavos, IDs, vínculos, procedimentos,
+  metadados de importação, lembrete, relatório salvo e preferências.
+  `integrity_check` e `foreign_key_check` passaram e a sessão de sync ficou vazia.
+- Os comandos foram `./android/gradlew -p android :core:test :app:testDebugUnitTest
+  --offline --no-daemon`, `./android/gradlew -p android :app:lintDebug
+  :app:lintVitalRelease :app:assembleRelease --offline --no-daemon` e
+  `./android/gradlew -p server test :core:test --offline --no-daemon`.
+- O mantenedor confirmou importação da CA, pareamento e primeira publicação no
+  servidor privado com Keevo Dev em aparelho físico. A sobreposição desta RC foi
+  testada no emulador. A validação da RC usou somente dados sintéticos.
+
+O servidor já implantado pode continuar usando a API v1. Consulte o
+[guia Debian 13](../server/README.md) e o [guia de CA privada](tls-ca-privada.md).
+Exporte um backup JSON antes de atualizar. A v0.3.3 não abre o banco migrado,
+e o backup Keevo continua no schema lógico 4 com leitura dos schemas 1–4.
+
+## Histórico — desenvolvimento da sincronização
 
 | Componente | Estado verificado |
 | --- | --- |

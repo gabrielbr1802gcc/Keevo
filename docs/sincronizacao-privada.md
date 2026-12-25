@@ -96,7 +96,7 @@ permitir retomadas. Dimensionar disco e backups do serviço tendo o log em conta
 O servidor é destinado a um conjunto privado e pequenos grupos de dispositivos.
 Ambientes com volumes grandes precisam de limites de retenção e bootstrap paginado.
 
-## Verificação executada
+## Verificação inicial do desenvolvimento
 
 Com JDK 17 e dependências locais, as suítes passaram com 77 testes de core,
 79 Android/Robolectric e 4 do servidor. Lint Android registrou zero erros e nove
@@ -116,4 +116,5 @@ sintético, incluindo rejeição por CA não confiável, hostname incompatível 
 em texto claro. Os testes Room cobrem a cadeia 1 → 2 → 3 e a migração 2 → 3 com
 histórico preenchido, além de lotes persistidos maiores que 2 MiB. Keystore, troca
 de rede, WorkManager em segundo plano e sincronização nas redes reais ainda
-requerem teste em aparelhos no ambiente de destino.
+requeriam teste em aparelhos no ambiente de destino. A validação posterior está
+registrada no [estado da pré-release](estado.md).
