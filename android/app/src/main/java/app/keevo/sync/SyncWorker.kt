@@ -23,25 +23,60 @@ internal object PrivateSync {
     private const val PERIODIC = "keevo-private-sync-periodic"
     private const val IMMEDIATE = "keevo-private-sync-immediate"
 
-    suspend fun pair(context: Context, endpoint: String, invitation: String, deviceName: String, publish: Boolean) = runs.withLock {
+    suspend fun pair(context: Context, trust: ServerTrust, invitation: String, deviceName: String, publish: Boolean) = runs.withLock {
         withDatabase(context) { db ->
             val journal = SyncJournal(db)
             check(journal.session() == null)
-            val network = localSyncNetwork(context) ?: throw IOException("Sem rede local disponível.")
-            val pair = SyncTransport(endpoint, network).pair(invitation.trim(), deviceName.trim())
+            val selected = trust.canonical()
+            check(ServerTrustDraft(context).read() == selected) { "Teste esta configuração antes de parear." }
+            val pair = client(context, selected).pair(invitation.trim(), deviceName.trim())
             require(UUID.fromString(pair.datasetId).toString() == pair.datasetId && UUID.fromString(pair.deviceId).toString() == pair.deviceId)
             require(pair.token.matches(Regex("[A-Za-z0-9_-]{43}")))
             val vault = SyncCredentials(context)
-            vault.save(ConnectionProfile(endpoint.trim(), pair))
+            vault.save(ConnectionProfile(selected.endpoint, pair, selected.caDer))
             try { journal.start(pair, publish) }
             catch (e: Exception) { vault.clear(); throw e }
+            ServerTrustDraft(context).clear()
         }
         changed()
         schedule(context)
     }
+    private fun client(context: Context, trust: ServerTrust): SyncTransport {
+        val network = localSyncNetwork(context) ?: throw IOException("Sem rede local disponível.")
+        return SyncTransport(trust, network)
+    }
+
+    suspend fun readTrust(context: Context, paired: Boolean): ServerTrust? = runs.withLock {
+        if (paired) SyncCredentials(context).read()?.trust() else ServerTrustDraft(context).read()
+    }
+
+    suspend fun saveDraft(context: Context, trust: ServerTrust) = runs.withLock {
+        check(status(context) == null)
+        ServerTrustDraft(context).save(trust)
+    }
+
+    suspend fun testTrust(context: Context, trust: ServerTrust) = runs.withLock {
+        val candidate = trust.canonical()
+        val paired = status(context) != null
+        if (paired) checkNotNull(SyncCredentials(context).read()).withTrust(candidate)
+        client(context, candidate).probe()
+        if (!paired) ServerTrustDraft(context).save(candidate)
+    }
+
+    suspend fun applyTrust(context: Context, trust: ServerTrust) = runs.withLock {
+        withDatabase(context) { db ->
+            val journal = SyncJournal(db)
+            val vault = SyncCredentials(context)
+            journal.replaceTrust(checkNotNull(vault.read()), trust, { client(context, it).probe() }, vault::save)
+        }
+        changed()
+        enqueue(context)
+    }
+
     suspend fun detach(context: Context) = runs.withLock {
         withDatabase(context) { SyncJournal(it).detach() }
         SyncCredentials(context).clear()
+        ServerTrustDraft(context).clear()
         val work = WorkManager.getInstance(context)
         work.cancelUniqueWork(PERIODIC)
         work.cancelUniqueWork(IMMEDIATE)
@@ -89,7 +124,7 @@ internal object PrivateSync {
                     return@withLock ListenableWorker.Result.success()
                 }
                 val network = localSyncNetwork(context) ?: return@withLock ListenableWorker.Result.retry()
-                val client = SyncTransport(profile.endpoint, network)
+                val client = SyncTransport(profile.trust(), network)
                 for (round in 1..32) {
                     val state = journal.session() ?: break
                     if (state.blocked != null) break
@@ -119,6 +154,7 @@ internal object PrivateSync {
                 ListenableWorker.Result.success()
             } catch (_: SSLHandshakeException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
             catch (_: SSLPeerUnverifiedException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
+            catch (_: java.security.cert.CertificateException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
             catch (_: IOException) { ListenableWorker.Result.retry() }
             catch (_: kotlinx.serialization.SerializationException) {
                 journal.block(session, "protocol"); ListenableWorker.Result.success()

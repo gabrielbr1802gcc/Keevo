@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:name=".KeevoApplication" android:label="Keevo" android:icon="@drawable/ic_keevo"
+    <application android:name=".KeevoApplication" android:label="${keevoAppLabel}" android:icon="@drawable/ic_keevo"
         android:networkSecurityConfig="@xml/sync_network_security"
         android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

@@ -38,6 +38,21 @@ internal class SyncJournal(private val db: KeevoDatabase) {
         reset()
         dao.save(state.copy(mode = JOIN, cursor = 0, pending = null, acknowledged = null, blocked = null))
     }
+    /** Revalidate the same origin before updating the paired profile. No journal data is replaced. */
+    suspend fun replaceTrust(
+        old: ConnectionProfile,
+        candidate: ServerTrust,
+        probe: suspend (ServerTrust) -> Unit,
+        save: (ConnectionProfile) -> Unit
+    ) {
+        val state = checkNotNull(dao.session())
+        check(old.pairing.datasetId == state.datasetId && old.pairing.deviceId == state.deviceId)
+        val updated = old.withTrust(candidate)
+        probe(updated.trust())
+        save(updated)
+        retryTls()
+    }
+
     suspend fun retryTls() = db.withTransaction {
         val state = checkNotNull(dao.session())
         if (state.blocked == "tls") dao.save(state.copy(blocked = null))

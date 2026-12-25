@@ -150,3 +150,12 @@ INTERNET, bancos, referências ou chaves no artefato. APK e checksum em releases
 avisos preexistentes, e build debug concluído offline. Os testes usam bancos e
 registros sintéticos. Atualização em aparelho físico permanece pendente. Confira os
 comandos, os cenários de falha e os limites em [normalizacao-room-2.md](normalizacao-room-2.md).
+
+## CA privada por servidor no Keevo Dev
+
+A etapa sobre a base `6ae7541` acrescenta importação de CA X.509 com confirmação
+SHA-256, confiança restrita à origem HTTPS e rotação verificada sem limpar cursor
+ou outbox. O aplicativo de desenvolvimento usa `app.keevo.dev` com dados separados.
+A validação local incluiu TLS real com certificados sintéticos, 77 testes core,
+83 Android e 4 do backend, lint sem erros e APK debug conferido. Veja o [guia de
+confiança TLS privada](tls-ca-privada.md). O teste em aparelho físico segue pendente.

@@ -15,14 +15,33 @@ import kotlinx.serialization.encodeToString
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
+import java.net.Proxy
+import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
+import javax.net.ssl.SSLContext
+import okhttp3.ConnectionSpec
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.TlsVersion
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.net.ssl.HttpsURLConnection
 
-@Serializable internal data class ConnectionProfile(val endpoint: String, val pairing: PairResult)
+@Serializable internal data class ConnectionProfile(val endpoint: String, val pairing: PairResult, val caDer: String? = null) {
+    fun trust() = ServerTrust(endpoint, caDer).canonical()
+    fun withTrust(next: ServerTrust): ConnectionProfile {
+        val scoped = next.canonical()
+        require(scoped.endpoint == trust().endpoint) { "Para trocar de servidor, desvincule primeiro este aparelho." }
+        return copy(endpoint = scoped.endpoint, caDer = scoped.caDer)
+    }
+}
 
 /** The Keystore holds a non-exportable AES key. Preferences contain only ciphertext. */
 internal class SyncCredentials(context: Context) {
@@ -55,52 +74,96 @@ internal class SyncCredentials(context: Context) {
 
 internal class SyncHttpFailure(val status: Int, val code: String?) : IOException("Falha na API de sincronização.")
 
-internal class SyncTransport(endpoint: String, private val network: Network) {
-    private val base = validateEndpoint(endpoint)
-    suspend fun pair(invitation: String, deviceName: String): PairResult =
-        request("/v1/pair", body = syncJson.encodeToString(PairRequest(invitation, deviceName)))
+internal class SyncTransport(
+    trust: ServerTrust,
+    socketFactory: SocketFactory = SocketFactory.getDefault(),
+    dns: Dns = Dns.SYSTEM
+) {
+    constructor(trust: ServerTrust, network: Network) : this(trust, network.socketFactory, object : Dns {
+        override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
+    })
+
+    private val base = validateEndpoint(trust.endpoint)
+    private val endpointHost = base.toString().toHttpUrl().host
+    private val client = OkHttpClient.Builder().apply {
+        socketFactory(socketFactory)
+        dns(dns)
+        proxy(Proxy.NO_PROXY)
+        followRedirects(false)
+        followSslRedirects(false)
+        retryOnConnectionFailure(false)
+        connectTimeout(8, TimeUnit.SECONDS)
+        readTimeout(15, TimeUnit.SECONDS)
+        callTimeout(30, TimeUnit.SECONDS)
+        connectionSpecs(listOf(ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+            .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2).build()))
+        trust.certificate()?.trustManager()?.let { manager ->
+            val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(manager), null) }
+            sslSocketFactory(context.socketFactory, manager)
+        }
+        // Delegate SAN matching to OkHttp's verifier. Require a valid, explicit server leaf.
+        hostnameVerifier { host, handshake ->
+            val leaf = runCatching { handshake.peerCertificates.firstOrNull() as? X509Certificate }.getOrNull()
+            host.equals(endpointHost, ignoreCase = true) &&
+                defaultVerifier.verify(host, handshake) && leaf != null && runCatching {
+                    leaf.checkValidity()
+                    leaf.basicConstraints < 0 && leaf.extendedKeyUsage?.contains(SERVER_AUTH_OID) == true
+                }.getOrDefault(false)
+        }
+    }.build()
+
+    /** No credentials are sent during this probe. Existing v1 servers answer GET with 404/405. */
+    suspend fun probe() = withContext(Dispatchers.IO) {
+        client.newCall(requestBuilder("/v1/pair").get().build()).execute().use { response ->
+            if (response.code !in listOf(200, 404, 405)) throw SyncHttpFailure(response.code, null)
+        }
+    }
+
+    suspend fun pair(invitation: String, deviceName: String): PairResult {
+        probe()
+        return request("/v1/pair", body = syncJson.encodeToString(PairRequest(invitation, deviceName)))
+    }
     suspend fun push(profile: PairResult, payload: PushRequest): PushResult =
         request("/v1/datasets/${profile.datasetId}/push", profile.token, syncJson.encodeToString(payload))
     suspend fun pull(profile: PairResult, cursor: Long): PullResult =
         request("/v1/datasets/${profile.datasetId}/pull?after=$cursor", profile.token)
 
+    private fun requestBuilder(path: String): Request.Builder {
+        val destination = base.resolve(path)
+        require(destination.scheme == base.scheme && destination.rawAuthority == base.rawAuthority)
+        return Request.Builder().url(destination.toString()).header("Accept", "application/json")
+    }
+
     private suspend inline fun <reified T> request(path: String, token: String? = null, body: String? = null): T = withContext(Dispatchers.IO) {
-        val connection = network.openConnection(base.resolve(path).toURL()) as HttpsURLConnection
-        try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 8000
-            connection.readTimeout = 15000
-            connection.useCaches = false
-            connection.setRequestProperty("Accept", "application/json")
-            token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        val request = requestBuilder(path).apply {
+            if (token != null) header("Authorization", "Bearer $token")
             if (body != null) {
                 val bytes = body.encodeToByteArray()
                 require(bytes.size <= SYNC_MAX_BYTES)
-                connection.requestMethod = "POST"
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.setFixedLengthStreamingMode(bytes.size)
-                connection.outputStream.use { it.write(bytes) }
+                post(bytes.toRequestBody("application/json".toMediaType()))
             }
-            val status = connection.responseCode
-            if (status != 200) {
-                val code = connection.errorStream?.use { input ->
-                    runCatching { syncJson.decodeFromString<SyncError>(input.readSyncBytes(16 * 1024).decodeToString()).code }.getOrNull()
+        }.build()
+        client.newCall(request).execute().use { response ->
+            if (response.code != 200) {
+                val code = response.body?.byteStream()?.let {
+                    runCatching { syncJson.decodeFromString<SyncError>(it.readSyncBytes(16 * 1024).decodeToString()).code }.getOrNull()
                 }
-                throw SyncHttpFailure(status, code)
+                throw SyncHttpFailure(response.code, code)
             }
-            val bytes = connection.inputStream.use { it.readSyncBytes(SYNC_MAX_BYTES + 4096) }
+            val bytes = response.body?.byteStream()?.readSyncBytes(SYNC_MAX_BYTES + 4096) ?: throw IOException("Resposta vazia.")
             syncJson.decodeFromString(bytes.decodeToString(throwOnInvalidSequence = true))
-        } finally { connection.disconnect() }
+        }
     }
 
     companion object {
+        private val defaultVerifier = OkHttpClient().hostnameVerifier
+
         fun validateEndpoint(text: String): URI {
             val uri = URI(text.trim())
-            require(uri.scheme == "https" && uri.host != null && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null && uri.path in listOf("", "/") && (uri.port == -1 || uri.port in 1..65535)) {
+            require(uri.scheme.equals("https", true) && uri.host != null && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null && uri.path in listOf("", "/") && (uri.port == -1 || uri.port in 1..65535)) {
                 "Informe o endereço HTTPS do servidor, sem usuário ou caminho."
             }
-            return uri
+            return URI("https", null, uri.host.lowercase(java.util.Locale.ROOT), uri.port.takeUnless { it == 443 } ?: -1, null, null, null)
         }
     }
 }
@@ -117,7 +180,7 @@ internal fun localSyncNetwork(context: Context): Network? {
     return manager.activeNetwork?.takeIf(::isLocal) ?: manager.allNetworks.firstOrNull(::isLocal)
 }
 
-private fun java.io.InputStream.readSyncBytes(limit: Int): ByteArray {
+internal fun java.io.InputStream.readSyncBytes(limit: Int): ByteArray {
     val result = ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     while (true) {

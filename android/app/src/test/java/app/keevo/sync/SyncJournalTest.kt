@@ -143,6 +143,47 @@ class SyncJournalTest {
         assertEquals(pending, reopened.prepare(reopened.session()!!))
     }
 
+    @Test fun `confirmed CA survives reopening and rotation preserves pending operations and local amounts`() = runBlocking {
+        val oldCa = TlsFixtures.first.ca()
+        val newCa = TlsFixtures.second.ca()
+        val origin = "https://localhost:8443"
+        val first = ServerTrust(origin, oldCa.encoded)
+        val draft = ServerTrustDraft(context)
+        draft.save(first)
+        try {
+            assertEquals(first, ServerTrustDraft(context).read())
+            assertEquals(oldCa.fingerprint, ServerTrustDraft(context).read()!!.certificate()!!.fingerprint)
+            val database = db()
+            val data = LedgerStore(context, database)
+            val before = data.update { it.withExpense(555) }
+            val journal = SyncJournal(database)
+            journal.start(pairing, publish = true)
+            val pending = journal.prepare(journal.session()!!)
+            journal.block(journal.session()!!, "tls")
+            var paired = ConnectionProfile(origin, pairing, oldCa.encoded)
+            val session = journal.session()
+            val replacement = ServerTrust(origin, newCa.encoded)
+            assertTrue(runCatching {
+                journal.replaceTrust(paired, replacement, { throw javax.net.ssl.SSLHandshakeException("synthetic") }, { paired = it })
+            }.isFailure)
+            assertEquals(first, paired.trust())
+            assertEquals(session, journal.session())
+            assertEquals(before, data.load())
+            assertTrue(runCatching {
+                journal.replaceTrust(paired, replacement.copy(endpoint = "https://127.0.0.1:8443"), { error("Must not probe a different origin") }, { paired = it })
+            }.exceptionOrNull() is IllegalArgumentException)
+            journal.replaceTrust(paired, replacement, { assertEquals(replacement, it) }, { paired = it })
+            assertEquals(pairing, paired.pairing)
+            assertEquals(replacement, paired.trust())
+            assertNull(journal.session()!!.blocked)
+            assertEquals(pending, journal.prepare(journal.session()!!))
+            assertEquals(before, data.load())
+            assertEquals(paired, syncJson.decodeFromString<ConnectionProfile>(syncJson.encodeToString(ConnectionProfile.serializer(), paired)))
+            val legacy = syncJson.encodeToString(ConnectionProfile.serializer(), ConnectionProfile(origin, pairing)).replace(",\"caDer\":null", "")
+            assertNull(syncJson.decodeFromString<ConnectionProfile>(legacy).caDer)
+        } finally { draft.clear() }
+    }
+
     @Test fun `endpoint only accepts HTTPS origins without credentials or additional URL components`() {
         assertEquals("https://localhost:8443", SyncTransport.validateEndpoint("https://localhost:8443").toString())
         for (url in listOf("http://localhost", "https://user@localhost", "https://localhost/api", "https://localhost/?token=synthetic", "https://localhost/#fragment")) {

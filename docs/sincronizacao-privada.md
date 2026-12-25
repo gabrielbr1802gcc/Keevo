@@ -79,11 +79,10 @@ local. Não há resolução automática por campo nem tela de comparação de va
 conflitantes nesta etapa.
 
 O aparelho guarda credenciais criptografadas com AES-GCM e chave do Android
-Keystore, fora dos backups do Keevo. A conexão recusa HTTP e redirecionamentos,
-e usa validação TLS do Android para cadeia e nome. Para CA privada, instalar a
-CA de confiança no aparelho e usar o nome ou IP presente no SAN. A configuração
-Android aceita CAs do sistema e CAs que o usuário instalou. A validação do nome
-continua ativa. [Configuração de segurança de rede Android](https://developer.android.com/privacy-and-security/security-config)
+Keystore, fora dos backups do Keevo. A conexão usa TLS 1.2/1.3, valida cadeia,
+SAN e finalidade do certificado de servidor. O modo padrão usa as CAs de
+sistema. A CA privada é importada e confirmada no próprio Keevo e fica restrita
+à origem HTTPS do perfil. Consulte [confiança TLS privada](tls-ca-privada.md).
 
 O WorkManager agenda tentativas periódicas de 15 minutos e tentativas manuais.
 Android pode adiar a execução. A tentativa seleciona Wi-Fi, Ethernet ou VPN e

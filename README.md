@@ -8,7 +8,7 @@ Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
 ## Private synchronization development
 
-The development branch adds an opt-in Android sync client and a standalone Kotlin/Ktor server for a private LAN. Pairing requires a one-time operator invitation and trusted HTTPS. The server validates individual aggregate revisions using the existing Kotlin domain rules. Device credentials and preferences stay outside synced financial data. See the [protocol and limits](docs/sincronizacao-privada.md) and [server installation template](server/README.md).
+The development branch adds an opt-in Android sync client and a standalone Kotlin/Ktor server for a private LAN. Pairing requires a one-time operator invitation and trusted HTTPS. Keevo Dev can import a private CA scoped to one server profile. See the [CA setup and fingerprint check](docs/tls-ca-privada.md). The server validates individual aggregate revisions using the existing Kotlin domain rules. Device credentials and preferences stay outside synced financial data. See the [protocol and limits](docs/sincronizacao-privada.md) and [server installation template](server/README.md).
 
 ## Storage development after 0.3.3
 

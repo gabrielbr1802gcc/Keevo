@@ -8,6 +8,8 @@ import app.keevo.core.*
 import app.keevo.data.LedgerStore
 import app.keevo.sync.PrivateSync
 import app.keevo.sync.SyncSession
+import app.keevo.sync.ServerTrust
+import app.keevo.sync.ImportedCa
 import app.keevo.reminders.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,12 +39,18 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     private val operations = Mutex()
     private val _sync = MutableStateFlow<SyncSession?>(null)
     internal val sync = _sync.asStateFlow()
+    private val _serverTrust = MutableStateFlow<ServerTrust?>(null)
+    internal val serverTrust = _serverTrust.asStateFlow()
     init {
         load()
         viewModelScope.launch {
             PrivateSync.updates.collect { generation ->
                 operation {
                     _sync.value = withContext(Dispatchers.IO) { PrivateSync.status(getApplication()) }
+                    _serverTrust.value = withContext(Dispatchers.IO) {
+                        runCatching { PrivateSync.readTrust(getApplication(), _sync.value != null) }
+                            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+                    }
                     if (generation == 0L && _sync.value != null) PrivateSync.ensurePeriodic(getApplication())
                     if (generation > 0 && _ledger.value != null) {
                         val current = store.load()
@@ -52,8 +60,39 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    internal fun pairSync(host: String, invitation: String, name: String, publish: Boolean) = operation {
-        try { withContext(Dispatchers.IO) { PrivateSync.pair(getApplication(), host, invitation, name, publish) } }
+    internal fun importSyncCa(uri: Uri, receive: (ImportedCa) -> Unit) = operation {
+        val certificate = withContext(Dispatchers.IO) {
+            try { checkNotNull(getApplication<Application>().contentResolver.openInputStream(uri)).use(ImportedCa::import) }
+            catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                throw IllegalArgumentException("Use um único certificado CA X.509 válido em PEM ou DER, de até 64 KiB.")
+            }
+        }
+        receive(certificate)
+    }
+    internal fun saveSyncDraft(trust: ServerTrust) = operation {
+        withContext(Dispatchers.IO) { PrivateSync.saveDraft(getApplication(), trust) }
+        _serverTrust.value = trust.canonical()
+    }
+    internal fun testSyncTrust(trust: ServerTrust, checked: (ServerTrust) -> Unit) = operation {
+        try {
+            withContext(Dispatchers.IO) { PrivateSync.testTrust(getApplication(), trust) }
+            checked(trust.canonical())
+            notify("Identidade TLS do servidor validada.")
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            notify("Não foi possível validar a conexão HTTPS. Confira a rede, o endereço e o certificado.")
+        }
+    }
+    internal fun applySyncTrust(trust: ServerTrust) = operation {
+        try { withContext(Dispatchers.IO) { PrivateSync.applyTrust(getApplication(), trust) } }
+        catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            notify("Não foi possível aplicar a confiança. Confira o certificado e teste novamente.")
+        }
+    }
+    internal fun pairSync(trust: ServerTrust, invitation: String, name: String, publish: Boolean) = operation {
+        try { withContext(Dispatchers.IO) { PrivateSync.pair(getApplication(), trust, invitation, name, publish) } }
         catch (failure: Exception) {
             if (failure is kotlinx.coroutines.CancellationException) throw failure
             notify("Não foi possível parear. Confira o endereço HTTPS, o certificado e se o convite está válido.")

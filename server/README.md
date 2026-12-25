@@ -32,7 +32,9 @@ are configured. This repository ships no certificates or credentials.
   in the host firewall to the intended local subnet. Do not forward the port to
   the internet. Validate host firewall policy independently before enabling service.
 - Use a PKCS#12 certificate and key with a SAN matching the HTTPS hostname or IP
-  configured on devices. Provision trust on clients before pairing. systemd loads
+  configured on devices. Use a server leaf certificate with `serverAuth` EKU. For
+  a private CA, import its public certificate in Keevo and compare its SHA-256
+  fingerprint before pairing. See [private CA setup](../docs/tls-ca-privada.md). systemd loads
   the keystore/password as credentials. For manual runs set `KEEVO_TLS_KEYSTORE`
   and `KEEVO_TLS_PASSWORD_FILE` to external paths, plus `KEEVO_TLS_ALIAS`.
 - Configure the tightest useful read permissions and keep the state directory
