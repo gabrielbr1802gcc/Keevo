@@ -8,13 +8,13 @@ Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
 ## 0.4.0 release candidate
 
-[Download Keevo 0.4.0-rc.2](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.2). Install it over 0.3.3 or 0.4.0-rc.1 to keep your local data. Export a JSON backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
+[Download Keevo 0.4.0-rc.3](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.3). Install it over the existing official build to keep your local data. Export a JSON backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
 
 Private sync is opt-in. Keevo works offline with no server configured. Pairing requires a one-time operator invitation and trusted HTTPS. You can import a private CA scoped to your server profile. See the [CA setup and fingerprint check](docs/tls-ca-privada.md), [Debian 13 deployment guide](server/README.md) and [protocol and limits](docs/sincronizacao-privada.md).
 
-RC.2 schedules sync for paired devices when Keevo opens or a shared record changes. It groups nearby changes and retains the 15-minute periodic worker. Operators can manage per-device read, create, update, and delete permissions on the self-hosted server. Pending local changes stay available when permissions are removed. The API stays on protocol v1. See the [server upgrade and permissions guide](server/README.md).
+Paired devices schedule sync when Keevo opens or a shared record changes, with batching and a 15-minute periodic worker. Operators can manage per-device permissions. To review conflicts, choose a version for each affected expense. The latest sync result and pending changes are available in the private sync menu. The API stays on protocol v1. See the [server upgrade and permissions guide](server/README.md).
 
-Room upgrades schemas 1–3 to schema 4, preserving IDs, relationships, amounts, ordering, import metadata, and pending sync changes. The JSON backup format remains at schema 4 and reads schemas 1–4. Device credentials and server trust settings stay outside financial backups. See the [normalization and recovery contract](docs/normalizacao-room-2.md).
+Room upgrades to schema 5 and preserves the financial data and pending sync changes. The JSON backup format remains at schema 4 and reads schemas 1–4. Device credentials, server trust settings, and diagnostic visibility stay outside financial backups. See the [server backup and recovery guide](docs/recuperacao-sync.md).
 
 ## New in 0.3.3
 

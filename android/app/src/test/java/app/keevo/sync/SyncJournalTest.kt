@@ -6,6 +6,7 @@ import app.keevo.core.*
 import app.keevo.core.sync.*
 import app.keevo.data.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -20,6 +21,8 @@ import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -36,6 +39,16 @@ class SyncJournalTest {
     private fun Ledger.withExpense(cents: Long) = copy(expenses = listOf(Expense(id = "synthetic-expense", space = Space.HOME, categoryId = categories.first().id, amountCents = cents, paymentId = "cash")))
     private fun PushRequest.page(cursor: Long, ours: Boolean = true) = PullResult(cursor,
         listOf(ChangeBatch(cursor, mutations.map { VersionedAggregate(it.key, (it.baseRevision ?: 0) + 1, it.value) }, if (ours) pairing.deviceId else "other-device", operationId)), false)
+    private fun Ledger.key(id: String) = AggregateKey(AggregateKind.EXPENSE, id)
+    private fun Ledger.amount(id: String, value: Long) = copy(expenses = expenses.map { if (it.id == id) it.copy(amountCents = value) else it })
+    private fun Ledger.addExpense(id: String, value: Long) = copy(expenses = expenses + Expense(
+        id = id, space = Space.HOME, categoryId = categories.first().id, paymentId = "cash", amountCents = value))
+    private suspend fun SyncJournal.seedRemote() {
+        start(pairing, publish = true)
+        val seed = prepare(session()!!)!!
+        acknowledge(session()!!, seed, PushResult(1))
+        assertTrue(applyPage(session()!!, seed.page(1)))
+    }
 
     @Test fun `outbox and operation survive reopening and acknowledgement retains a later edit`() = runBlocking {
         val originalDb = db(); val original = LedgerStore(context, originalDb)
@@ -127,7 +140,7 @@ class SyncJournalTest {
         }
         val migrated = db(name)
         assertEquals(sample, LedgerStore(context, migrated).load())
-        assertEquals(4, migrated.openHelper.readableDatabase.version)
+        assertEquals(5, migrated.openHelper.readableDatabase.version)
         assertNull(migrated.sync().session())
         assertTrue(migrated.sync().dirty().isEmpty())
     }
@@ -151,6 +164,7 @@ class SyncJournalTest {
                 raw.execSQL("""INSERT INTO sync_session SELECT id, datasetId, deviceId, mode, cursor, pending,
                     acknowledged, blocked FROM sync_session_upgrade_fixture""")
                 raw.execSQL("DROP TABLE sync_session_upgrade_fixture")
+                raw.execSQL("DROP TABLE sync_conflict_chunks")
                 val setup = JSONObject(File("schemas/app.keevo.data.KeevoDatabase/3.json").readText())
                     .getJSONObject("database").getJSONArray("setupQueries")
                 for (i in 0 until setup.length()) raw.execSQL(setup.getString(i))
@@ -163,7 +177,7 @@ class SyncJournalTest {
         assertEquals(original, LedgerStore(context, upgraded).load())
         assertEquals(session, upgradedJournal.session())
         assertEquals(pending, upgradedJournal.prepare(session))
-        assertEquals(4, upgraded.openHelper.readableDatabase.version)
+        assertEquals(5, upgraded.openHelper.readableDatabase.version)
     }
 
     @Test fun `shared commit schedules once and deleted record does not mark shifted records as updates`() = runBlocking {
@@ -269,8 +283,198 @@ class SyncJournalTest {
             assertEquals(listOf(pending, pending), requests.filter { it.method == "POST" }
                 .map { syncJson.decodeFromString<PushRequest>(it.body.readUtf8()) })
             assertEquals(1L, journal.session()!!.cursor)
+            val successfulAt = journal.session()!!.lastSuccessAt
+            assertNotNull(successfulAt)
             assertEquals(local, ledger.load())
+            journal.recordAttempt(journal.session()!!, SyncAttemptFailure.CONNECTION)
+            val diagnostic = ledger.observeSyncDiagnostic().first()!!
+            assertEquals(successfulAt, diagnostic.lastSuccessAt)
+            assertEquals(SyncAttemptFailure.CONNECTION.name, diagnostic.lastFailure)
+            assertEquals(0, diagnostic.pendingCount)
         }
+    }
+
+    @Test fun `simultaneous conflicts keep independent queue entries and use the received revision`() = runBlocking {
+        val initialDb = db()
+        val store = LedgerStore(context, initialDb)
+        val initial = store.update { it.addExpense("conflict-a", 100).addExpense("conflict-b", 110) }
+        val journal = SyncJournal(initialDb)
+        journal.seedRemote()
+        val local = store.update { it.amount("conflict-a", 200).amount("conflict-b", 210).addExpense("independent", 250) }
+        val a = initial.key("conflict-a")
+        val b = initial.key("conflict-b")
+        val incoming = SharedLedger.project(initial.amount(a.id, 300).amount(b.id, 310).addExpense("remote-only", 360))
+        val page = PushRequest("synthetic-remote", listOf(
+            Mutation(a, 1, incoming[a]), Mutation(b, 1, incoming[b]),
+            Mutation(initial.key("remote-only"), null, incoming[initial.key("remote-only")])
+        )).page(2, ours = false)
+        assertFalse(journal.applyPage(journal.session()!!, page))
+        val status = store.observeSyncDiagnostic().first()!!
+        assertTrue(status.canCompare)
+        assertEquals(3, status.pendingCount)
+        initialDb.close()
+        val reopened = db()
+        val recovered = SyncJournal(reopened)
+        val preview = recovered.previewConflicts()!!
+        assertEquals(setOf(a, b), preview.expenses.map { it.key }.toSet())
+        assertEquals(local, LedgerStore(context, reopened).load())
+
+        val choices = mapOf(a to ConflictChoice.LOCAL, b to ConflictChoice.SERVER)
+        recovered.refreshPermissions(recovered.session()!!, SyncPermissions.parse("r"))
+        assertTrue(runCatching { recovered.resolveConflicts(preview, choices) }.isFailure)
+        assertEquals(1L, recovered.session()!!.cursor)
+        assertEquals(3, reopened.sync().dirty().size)
+        assertEquals(local, LedgerStore(context, reopened).load())
+        recovered.refreshPermissions(recovered.session()!!, SyncPermissions.parse("rcud"))
+        recovered.resolveConflicts(recovered.previewConflicts()!!, choices)
+        val ledger = LedgerStore(context, reopened).load()
+        assertEquals(mapOf(a.id to 200L, b.id to 310L, "independent" to 250L, "remote-only" to 360L),
+            ledger.expenses.associate { it.id to it.amountCents })
+        val send = recovered.prepare(recovered.session()!!)!!
+        assertEquals(mapOf(a to 2L, initial.key("independent") to null), send.mutations.associate { it.key to it.baseRevision })
+        assertFalse(LedgerStore(context, reopened).observeSyncDiagnostic().first()!!.canCompare)
+    }
+
+    @Test fun `a tombstoned expense can be kept under a new id only with create permission`() = runBlocking {
+        val database = db()
+        val store = LedgerStore(context, database)
+        val initial = store.update { it.addExpense("tombstone-fixture", 100) }
+        val key = initial.key("tombstone-fixture")
+        val journal = SyncJournal(database)
+        journal.seedRemote()
+        store.update { it.amount(key.id, 220) }
+        val deletion = PushRequest("remote-delete", listOf(Mutation(key, 1, null))).page(2, ours = false)
+        assertFalse(journal.applyPage(journal.session()!!, deletion))
+        journal.refreshPermissions(journal.session()!!, SyncPermissions.parse("ru"))
+        val explicitlyBlocked = journal.previewConflicts()!!
+        assertFalse(explicitlyBlocked.expenses.single().localAllowed)
+        assertTrue(runCatching { journal.resolveConflicts(explicitlyBlocked, mapOf(key to ConflictChoice.LOCAL)) }.isFailure)
+        assertEquals(key.id, store.load().expenses.single().id)
+        journal.refreshPermissions(journal.session()!!, SyncPermissions.parse("rc"))
+        journal.resolveConflicts(journal.previewConflicts()!!, mapOf(key to ConflictChoice.LOCAL))
+        val replacement = store.load().expenses.single()
+        assertNotEquals(key.id, replacement.id)
+        assertEquals(220L, replacement.amountCents)
+        assertNull(database.sync().remote().single { it.key == key }.value())
+        val queued = journal.prepare(journal.session()!!)!!.mutations.single()
+        assertEquals(replacement.id, queued.key.id)
+        assertNull(queued.baseRevision)
+    }
+
+    @Test fun `remote position changes rebase a pending edit without discarding its body`() = runBlocking {
+        val database = db()
+        val store = LedgerStore(context, database)
+        val initial = store.update { it.addExpense("position-fixture", 100) }
+        val key = initial.key("position-fixture")
+        val journal = SyncJournal(database)
+        journal.seedRemote()
+        store.update { it.amount(key.id, 200) }
+        val position = SharedLedger.project(initial).getValue(key).copy(position = 3)
+        val page = PushRequest("remote-position", listOf(Mutation(key, 1, position))).page(2, ours = false)
+        assertTrue(journal.applyPage(journal.session()!!, page))
+        assertNull(journal.previewConflicts())
+        assertEquals(200L, store.load().expenses.single().amountCents)
+        assertEquals(2L, journal.prepare(journal.session()!!)!!.mutations.single().baseRevision)
+    }
+
+    @Test fun `invalid references roll back conflict choices without losing the blocked page or queue`() = runBlocking {
+        val database = db()
+        val store = LedgerStore(context, database)
+        val base = store.update { it.addExpense("fixture-deleted-with-category", 100) }
+        val journal = SyncJournal(database)
+        journal.seedRemote()
+        val expense = base.expenses.single()
+        val key = base.key(expense.id)
+        val local = store.update { it.amount(key.id, 200) }
+        val deleted = PushRequest("remote-delete", listOf(Mutation(key, 1, null),
+            Mutation(AggregateKey(AggregateKind.CATEGORY, expense.categoryId), 1, null))).page(2, ours = false)
+        assertFalse(journal.applyPage(journal.session()!!, deleted))
+        val preview = journal.previewConflicts()!!
+        assertTrue(runCatching { journal.resolveConflicts(preview, mapOf(key to ConflictChoice.LOCAL)) }.isFailure)
+        assertEquals(preview, journal.previewConflicts())
+        assertEquals(local, store.load())
+        assertEquals(1, database.sync().dirty().size)
+        assertEquals(1L, journal.session()!!.cursor)
+        journal.resolveConflicts(preview, mapOf(key to ConflictChoice.SERVER))
+        assertTrue(store.load().expenses.isEmpty())
+        assertTrue(database.sync().dirty().isEmpty())
+    }
+
+    @Test fun `a typed push conflict pulls the differing revision without clearing other local changes`() = runBlocking {
+        val database = db()
+        val store = LedgerStore(context, database)
+        val initial = store.update { it.addExpense("fixture-expense", 100) }
+        val journal = SyncJournal(database)
+        journal.seedRemote()
+        val key = initial.key("fixture-expense")
+        val local = store.update { it.amount(key.id, 200).addExpense("fixture-independent", 80) }
+        val pending = journal.prepare(journal.session()!!)!!
+        val remote = SharedLedger.project(initial.amount(key.id, 300))
+        val page = PushRequest("concurrent-commit", listOf(Mutation(key, 1, remote[key]))).page(2, ours = false)
+        val tls = TlsFixtures.first
+        MockWebServer().use { server ->
+            server.useHttps(TlsFixtures.serverContext(tls.valid).socketFactory, false)
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(PermissionsResult("rcud"))))
+            server.enqueue(MockResponse().setResponseCode(409).setBody(syncJson.encodeToString(ConflictResult(listOf(key)))))
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(page)))
+            SyncTransport(ServerTrust("https://localhost:${server.port}", tls.ca().encoded)).use {
+                assertFalse(PrivateSync.exchange(journal, journal.session()!!, pairing, it))
+            }
+            val requests = List(3) { checkNotNull(server.takeRequest(1, TimeUnit.SECONDS)) }
+            assertEquals(pending, syncJson.decodeFromString<PushRequest>(requests[1].body.readUtf8()))
+            assertTrue(requests[2].path!!.endsWith("/pull?after=1"))
+            assertNull(journal.session()!!.pending)
+            assertEquals(2, database.sync().dirty().size)
+            assertEquals(local, store.load())
+            assertEquals(key, journal.previewConflicts()!!.expenses.single().key)
+        }
+    }
+
+    @Test fun `interrupted Room 4 migration rolls back schema additions and keeps durable pending bytes`() = runBlocking {
+        val name = "sync-journal-test.db"
+        val previous = db(name)
+        val store = LedgerStore(context, previous)
+        val original = store.update { it.addExpense("migration-fixture", 102) }
+        val journal = SyncJournal(previous)
+        journal.start(pairing, publish = true)
+        val queued = journal.prepare(journal.session()!!)!!
+        previous.close()
+        val path = context.getDatabasePath(name).path
+        SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.beginTransaction()
+            try {
+                val schema = JSONObject(File("schemas/app.keevo.data.KeevoDatabase/4.json").readText()).getJSONObject("database")
+                val entities = schema.getJSONArray("entities")
+                val table = (0 until entities.length()).map(entities::getJSONObject).single { it.getString("tableName") == "sync_session" }
+                raw.execSQL("ALTER TABLE sync_session RENAME TO synthetic_version_five")
+                raw.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", "sync_session"))
+                raw.execSQL("""INSERT INTO sync_session SELECT id, datasetId, deviceId, mode, cursor, pending,
+                    acknowledged, blocked, permissionsMask FROM synthetic_version_five""")
+                raw.execSQL("DROP TABLE synthetic_version_five")
+                raw.execSQL("DROP TABLE sync_conflict_chunks")
+                val setup = schema.getJSONArray("setupQueries")
+                for (i in 0 until setup.length()) raw.execSQL(setup.getString(i))
+                raw.version = 4
+                raw.setTransactionSuccessful()
+            } finally { raw.endTransaction() }
+        }
+        val interrupted = KeevoDatabase.builder(context, name).addMigrations(object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                SyncRecoveryMigration.migrate(db)
+                error("Synthetic interruption")
+            }
+        }).build()
+        try { assertTrue(runCatching { SyncJournal(interrupted).session() }.isFailure) }
+        finally { interrupted.close() }
+        SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READONLY).use { raw ->
+            assertEquals(4, raw.version)
+            raw.rawQuery("SELECT name FROM sqlite_master WHERE name = 'sync_conflict_chunks'", null).use { assertFalse(it.moveToFirst()) }
+        }
+        val reopened = db(name)
+        val recovered = SyncJournal(reopened)
+        assertEquals(original, LedgerStore(context, reopened).load())
+        assertEquals(queued, recovered.prepare(recovered.session()!!))
     }
 
     @Test fun `an outbox payload larger than one cursor window is persisted in limited rows`() = runBlocking {

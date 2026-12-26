@@ -17,6 +17,11 @@ The wrapper is shared with Android, but `-p server` uses separate Gradle setting
 and does not require an Android SDK. The distribution is in
 `server/build/install/keevo-server/`.
 
+The distribution includes `tools/keevo_backup.py` for private online SQLite
+backups, integrity checks, retention and isolated recovery rehearsals.
+See the [operator runbook](../docs/recuperacao-sync.md) for upgrade, rollback
+and client reconciliation after replacing a dataset.
+
 ## Debian 13 deployment files
 
 `deploy/keevo.service` is a template for a preconfigured dedicated `keevo`

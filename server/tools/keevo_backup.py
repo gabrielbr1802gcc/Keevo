@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Local Keevo SQLite maintenance for the operator. All outputs are private files."""
+
+import argparse
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+import sys
+import tempfile
+import time
+import uuid
+
+STAMP = "%Y%m%dT%H%M%S%fZ"
+SNAPSHOT = re.compile(r"keevo-(\d{8}T\d{12}Z)\.sqlite\Z")
+SCHEMAS = (1, 2)
+TABLES = {
+    "dataset": {"singleton", "id"},
+    "devices": {"id", "name", "token_digest", "active"},
+    "invitations": {"digest", "expires_at"},
+    "aggregates": {"kind", "id", "revision", "payload"},
+    "change_batches": {"cursor", "payload"},
+    "operations": {"device_id", "operation_id", "digest", "cursor"},
+}
+
+
+class MaintenanceError(Exception):
+    """Only use fixed, safe messages. The CLI never prints SQLite exception text."""
+
+
+@dataclass(frozen=True)
+class Inspection:
+    schema: int
+    cursor: int
+    devices: int
+
+
+def open_source(path):
+    if not path.is_file() or path.is_symlink():
+        raise MaintenanceError("Use an existing regular SQLite file.")
+    return sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=5)
+
+
+def inspect(path, target_schema=max(SCHEMAS)):
+    with closing(open_source(path)) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in SCHEMAS or version > target_schema:
+            raise MaintenanceError("SQLite schema is incompatible with the selected backend.")
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view', 'trigger') AND name NOT LIKE 'sqlite_%'"
+        )}
+        if tables != TABLES.keys():
+            raise MaintenanceError("Unexpected database objects in the Keevo schema.")
+        for table, columns in TABLES.items():
+            actual = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+            permissions = {"permissions"} if version == 2 and table in ("devices", "invitations") else set()
+            if actual != columns | permissions:
+                raise MaintenanceError("SQLite table layout does not match the Keevo schema.")
+        if db.execute("PRAGMA integrity_check(1)").fetchall() != [("ok",)]:
+            raise MaintenanceError("SQLite integrity check failed.")
+        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise MaintenanceError("SQLite foreign key check failed.")
+        if db.execute("SELECT singleton FROM dataset").fetchall() != [(1,)]:
+            raise MaintenanceError("Invalid dataset metadata.")
+        head, count = db.execute("SELECT coalesce(max(cursor), 0), count(*) FROM change_batches").fetchone()
+        receipts, unique = db.execute("SELECT count(*), count(DISTINCT cursor) FROM operations").fetchone()
+        if not (head == count == receipts == unique) or db.execute(
+            "SELECT 1 FROM change_batches WHERE cursor <= 0 LIMIT 1"
+        ).fetchone() is not None:
+            raise MaintenanceError("Inconsistent cursors or operation receipts.")
+        return Inspection(version, head, db.execute("SELECT count(*) FROM devices WHERE active = 1").fetchone()[0])
+
+
+def require_private_directory(directory):
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
+        raise MaintenanceError("Use a private output directory owned by the operator with mode 0700.")
+
+
+def copy_sqlite(source, target):
+    deadline = time.monotonic() + 60
+
+    def progress(_status, _remaining, _total):
+        if time.monotonic() > deadline:
+            raise MaintenanceError("The online SQLite backup timed out.")
+
+    with closing(open_source(source)) as db, closing(sqlite3.connect(target, timeout=5)) as clone:
+        db.backup(clone, pages=256, progress=progress, sleep=0.05)
+        # The published snapshot must be self-contained, even from a WAL source.
+        if clone.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+            raise MaintenanceError("The copy could not be finalized as a standalone file.")
+
+
+def publish(source, destination, *, target_schema=max(SCHEMAS), reconcile=False):
+    require_private_directory(destination.parent)
+    if os.path.lexists(destination):
+        raise MaintenanceError("Destination already exists. No files were overwritten.")
+    with tempfile.TemporaryDirectory(prefix=".keevo-", dir=destination.parent) as workspace:
+        temporary = Path(workspace) / "snapshot.sqlite"
+        copy_sqlite(source, temporary)
+        before = inspect(temporary, target_schema)
+        if reconcile:
+            with closing(sqlite3.connect(temporary, timeout=5)) as db, db:
+                db.execute("PRAGMA foreign_keys=ON")
+                db.execute("UPDATE dataset SET id = ? WHERE singleton = 1", (str(uuid.uuid4()),))
+                db.execute("UPDATE devices SET active = 0 WHERE active = 1")
+                db.execute("DELETE FROM invitations")
+            info = inspect(temporary, target_schema)
+            if info.cursor != before.cursor or info.devices != 0:
+                raise MaintenanceError("Isolated recovery verification failed.")
+        else:
+            info = before
+        temporary.chmod(0o600)
+        with temporary.open("rb") as file:
+            os.fsync(file.fileno())
+        # Link publishes atomically and fails if a destination appeared in parallel.
+        os.link(temporary, destination)
+        fd = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    return info
+
+
+def retention_plan(directory, daily, weekly, monthly):
+    if min(daily, weekly, monthly) < 0:
+        raise MaintenanceError("Retention counts must be nonnegative.")
+    require_private_directory(directory)
+    backups = []
+    for file in directory.iterdir():
+        match = SNAPSHOT.fullmatch(file.name)
+        if not match or file.is_symlink() or not file.is_file():
+            continue
+        try:
+            timestamp = datetime.strptime(match[1], STAMP).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        backups.append((timestamp, file))
+    backups.sort(reverse=True)
+    keep = {backups[0][1]} if backups else set()
+    for maximum, bucket in (
+        (daily, lambda t: t.date()),
+        (weekly, lambda t: t.isocalendar()[:2]),
+        (monthly, lambda t: (t.year, t.month)),
+    ):
+        seen = set()
+        for timestamp, file in backups:
+            period = bucket(timestamp)
+            if len(seen) == maximum:
+                break
+            if period not in seen:
+                seen.add(period)
+                keep.add(file)
+    return keep, [file for _, file in backups if file not in keep]
+
+
+def report(info, target):
+    compatibility = "upgrade required" if info.schema < target else "compatible"
+    print(f"OK | schema {info.schema} ({compatibility}) | cursor {info.cursor} | active devices {info.devices}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    backup = commands.add_parser("backup")
+    backup.add_argument("source", type=Path)
+    backup.add_argument("directory", type=Path)
+    for name in ("verify", "rehearse", "prepare-recovery"):
+        command = commands.add_parser(name)
+        command.add_argument("source", type=Path)
+        command.add_argument("--target-schema", type=int, choices=SCHEMAS, default=max(SCHEMAS))
+        if name == "prepare-recovery":
+            command.add_argument("destination", type=Path)
+    retain = commands.add_parser("retention")
+    retain.add_argument("directory", type=Path)
+    retain.add_argument("--daily", type=int, default=7)
+    retain.add_argument("--weekly", type=int, default=4)
+    retain.add_argument("--monthly", type=int, default=12)
+    retain.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        if args.command == "backup":
+            stamp = datetime.now(timezone.utc).strftime(STAMP)
+            destination = args.directory / f"keevo-{stamp}.sqlite"
+            report(publish(args.source, destination), max(SCHEMAS))
+            print(destination.name)
+        elif args.command == "verify":
+            report(inspect(args.source, args.target_schema), args.target_schema)
+        elif args.command == "rehearse":
+            with tempfile.TemporaryDirectory(prefix="keevo-rehearsal-") as isolated:
+                report(publish(args.source, Path(isolated) / "recovered.sqlite",
+                               target_schema=args.target_schema, reconcile=True), args.target_schema)
+        elif args.command == "prepare-recovery":
+            report(publish(args.source, args.destination, target_schema=args.target_schema, reconcile=True),
+                   args.target_schema)
+        else:
+            keep, remove = retention_plan(args.directory, args.daily, args.weekly, args.monthly)
+            if args.apply:
+                # Abort before deletions if any retained managed snapshot is unreadable.
+                for file in keep:
+                    inspect(file)
+                for file in remove:
+                    file.unlink()
+            print(f"{'Applied' if args.apply else 'Dry run'} | keep {len(keep)} | expire {len(remove)}")
+        return 0
+    except MaintenanceError as failure:
+        print(str(failure), file=sys.stderr)
+    except (OSError, sqlite3.Error, UnicodeError):
+        print("Maintenance failed. Check access, free space and the selected SQLite files.", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

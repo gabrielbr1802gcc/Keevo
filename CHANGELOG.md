@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0-rc.3
+
+- Review conflicting expenses individually, with ISO 8601 dates, server revisions, and explicit local or server choices. Independent pending changes stay queued.
+- Private Sync keeps its original controls. A three-dot menu reveals diagnostics, with a device-only setting that defaults to off. Manual sync keeps routine progress updates out of the form layout.
+- Room 5 preserves the financial data, credentials, and pending changes from RC.2. The server retains SQLite schema 2 and protocol v1. New operator tools support [backup verification, retention, and isolated recovery](docs/recuperacao-sync.md).
+
 ## 0.4.0-rc.2
 
 - Paired devices schedule sync on app foreground and after shared changes, with batching and a 15-minute periodic fallback.

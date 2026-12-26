@@ -1,5 +1,7 @@
 package app.keevo.ui
 
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import app.keevo.MainActivity
@@ -15,9 +17,45 @@ import org.robolectric.annotation.GraphicsMode
 class SettingsNavigationTest {
     private val compose = createAndroidComposeRule<MainActivity>()
     private val clean = object : org.junit.rules.ExternalResource() {
-        override fun before() { androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().deleteDatabase("keevo.db") }
+        override fun before() {
+            val application = ApplicationProvider.getApplicationContext<Application>()
+            application.deleteDatabase("keevo.db")
+            application.deleteSharedPreferences("sync_ui")
+        }
     }
     @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain.outerRule(clean).around(compose)
+
+    @Test fun `sync diagnosis is opt in and remembered when returning to settings`() {
+        val diagnosis = hasText("Diagnóstico da sincronização")
+        val menu = compose.onNodeWithContentDescription("Opções de sincronização")
+        val toggle = compose.onNodeWithText("Exibir diagnóstico")
+        val list = compose.onNode(hasScrollToIndexAction())
+        fun openSync() {
+            list.performScrollToNode(hasText("Sincronização privada"))
+            compose.onNodeWithText("Sincronização privada").performClick()
+        }
+
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Ajustes").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        menu.assertDoesNotExist()
+        openSync()
+        compose.onNodeWithText("Endereço HTTPS").assertIsDisplayed()
+        menu.performClick()
+        toggle.assertIsOff().performClick()
+        list.performScrollToNode(diagnosis)
+        compose.onNode(diagnosis).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Voltar").performClick()
+        openSync()
+        compose.onNodeWithText("Endereço HTTPS").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Opções de sincronização").fetchSemanticsNodes().isNotEmpty() }
+        menu.performClick()
+        toggle.assertIsOn().performClick()
+        compose.onNode(diagnosis).assertDoesNotExist()
+        menu.performClick()
+        toggle.assertIsOff()
+    }
+
     @Test fun `settings replaces main chrome and returns to previous report state`() {
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Relatórios").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Relatórios").performClick()

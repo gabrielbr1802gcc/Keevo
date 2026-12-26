@@ -135,6 +135,34 @@ class SyncStoreTest {
         assertEquals(SyncPermissions.ALL, migrated.devicePermissions(fromOldInvite.deviceId))
     }
 
+    @Test fun `server migration rolls back when the second schema change fails`() {
+        val path = folder.root.toPath().resolve("test.sqlite")
+        val original = store()
+        val device = original.device("Migration fixture")
+        val data = bootstrap(seed())
+        original.push(original.datasetId, device.token, data)
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use {
+                it.execute("ALTER TABLE devices DROP COLUMN permissions")
+                it.execute("PRAGMA user_version = 1")
+            }
+        }
+        // The invitation column causes the second ALTER to fail after the first was executed.
+        assertThrows(java.sql.SQLException::class.java) { store() }
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use { sql ->
+                sql.executeQuery("PRAGMA user_version").use { assertTrue(it.next()); assertEquals(1, it.getInt(1)) }
+                sql.executeQuery("SELECT count(*) FROM pragma_table_info('devices') WHERE name = 'permissions'").use {
+                    assertTrue(it.next()); assertEquals(0, it.getInt(1))
+                }
+                sql.executeQuery("SELECT count(*) FROM operations").use { assertTrue(it.next()); assertEquals(1, it.getInt(1)) }
+                sql.execute("ALTER TABLE invitations DROP COLUMN permissions")
+            }
+        }
+        val recovered = store()
+        assertEquals(1L, recovered.push(recovered.datasetId, device.token, data).cursor)
+    }
+
     @Test fun `operator limits verbs per device and mixed batches are atomic`() {
         val server = store()
         val writer = server.device("Writer")

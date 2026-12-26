@@ -1,4 +1,63 @@
-# Estado — Keevo 0.4.0-rc.2
+# Estado — Keevo 0.4.0-rc.3
+
+Base funcional `db2ebb9`. O Android grava no Room 5 o último ciclo concluído, a
+categoria da última falha e a página necessária à comparação por lançamento.
+O protocolo v1, o schema do backend e o formato de backup financeiro não mudam.
+A contagem de pendências vem da outbox. A migração conserva revisões,
+credenciais e envios preparados. A primeira sincronização concluída após
+a migração preenche a data do diagnóstico.
+
+O Journal recebe decisões por lançamento sobre a revisão recebida, valida a
+página inteira em transação e mantém pendências independentes. A comparação
+usa a última permissão recebida. O backend revalida a permissão e a revisão de
+cada envio. Não há mesclagem automática por campo. Lotes com cadastros em
+conflito e escolhas com vínculos incompatíveis exigem revisão ou a opção de
+recuperação integral. Versões anteriores do Android não abrem Room 5.
+
+A distribuição do servidor inclui o utilitário Python para snapshots
+consistentes, integridade, retenção e ensaio. A recuperação produz uma cópia
+isolada com identidade nova e credenciais antigas revogadas. Troca do banco
+ativo e reconciliação são ações do operador. Testes e ensaios desta branch usam
+somente dados sintéticos.
+
+O mantenedor confirmou em aparelho físico a migração Room 4 → 5, a escolha
+das versões local e remota e a preservação de lançamentos independentes.
+
+O painel de diagnóstico abre pelo menu de três pontos em **Ajustes →
+Sincronização privada**, abaixo dos controles. Sua preferência é local e começa
+desativada. A leitura de estado e o agendamento manual ficam fora do indicador
+geral de operação. A tela tem rolagem própria, independente da lista de Ajustes.
+Em um ciclo manual no emulador com TLS local e dados sintéticos, os botões de
+sincronizar e desvincular mantiveram a posição antes, durante e depois da
+requisição. O diálogo de comparação mantém as datas ISO 8601, a revisão recebida
+e as escolhas explícitas.
+
+Passaram 77 testes do core, 96 do Android, 10 do servidor e seis da ferramenta
+de manutenção. A cobertura inclui migrações interrompidas com rollback,
+conflitos simultâneos, permissões alteradas, revisões de posição, falhas de
+integridade, preservação do journal, diagnóstico opcional e reabertura da tela.
+
+A variante Keevo Dev usa `app.keevo.dev`. A versão oficial usa `app.keevo`,
+versionCode 9 e a assinatura da RC.2.
+
+Os builds Dev, release e servidor passaram. Lint registrou zero erros e oito
+avisos preexistentes. No emulador Android 15, o APK oficial atualizou a RC.2
+via `adb install -r` e abriu offline. As verificações do SQLite aprovaram a
+migração Room 4 → 5 com a mesma instalação, conteúdo financeiro e outbox
+sintéticos. A auditoria conferiu o histórico enviado, a assinatura, o manifesto
+e os arquivos dos APKs.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+./android/gradlew -p server test :core:test installDist --offline --no-daemon
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+```
+
+[Runbook de recuperação](recuperacao-sync.md) ·
+[Diagnóstico e comparação](sincronizacao-privada.md#diagnóstico-e-comparação)
+
+## Histórico — Keevo 0.4.0-rc.2
 
 Base funcional `79cc68d`. A pré-release mantém `app.keevo` e o certificado da
 RC.1, com versionCode 8. A migração Room 3 → 4 guarda a última política
