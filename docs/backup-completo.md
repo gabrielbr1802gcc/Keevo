@@ -8,8 +8,9 @@ falha se algum original do conjunto selecionado estiver ausente ou corrompido.
 **Restaurar backup completo** abre uma prévia após verificar o arquivo inteiro.
 Confirme para substituir os dados ativos e os vínculos dos anexos. A operação
 funciona em uma instalação sem servidor. Um aparelho pareado precisa ser
-desvinculado antes da restauração. O app mantém uma cópia do estado anterior,
-acessível por **Recuperar estado anterior à restauração**.
+desvinculado antes da restauração. **Dados e privacidade** informa essa condição
+e desabilita as ações de restauração enquanto houver pareamento. O app mantém
+uma cópia do estado anterior, acessível por **Recuperar estado anterior à restauração**.
 
 O **JSON financeiro** continua disponível e compatível com os schemas lógicos
 1 a 4. Ele não inclui originais nem metadados de anexos. Restaurar somente o
@@ -49,7 +50,12 @@ privada do ZIP enquanto valida e prepara os objetos. Isso requer espaço
 temporário para o contêiner e os originais únicos. Ao validar, ele libera a
 cópia do ZIP. Cancelamento e erros durante o fluxo removem o preparo local.
 A exportação monta e valida o ZIP localmente antes de copiar para o destino
-escolhido no seletor do Android.
+escolhido no seletor do Android. Se o processo for encerrado antes da limpeza,
+o primeiro uso do backup completo após reiniciar o app remove os temporários
+abandonados na área privada de preparo. Originais instalados no CAS continuam
+disponíveis para a recuperação. Uma interrupção durante a cópia ao destino pode
+deixar um ZIP incompleto no provedor de documentos. A validação recusa esse ZIP
+antes da prévia.
 
 Na confirmação, o app instala os objetos verificados no CAS e confirma as
 referências junto com o Ledger em uma transação Room. Uma interrupção pode

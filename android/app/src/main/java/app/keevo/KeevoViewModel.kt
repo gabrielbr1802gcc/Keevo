@@ -249,10 +249,10 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
         var staged: PreparedArchive? = null
         try {
             withContext(Dispatchers.IO) {
-                val context = getApplication<Application>()
+                val context = getApplication<KeevoApplication>()
                 val job = currentCoroutineContext()
                 val input = context.contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o backup completo.")
-                input.use { staged = KeevoArchive.prepare(it, File(context.filesDir, "archive-staging")) { job.ensureActive() } }
+                input.use { staged = KeevoArchive.prepare(it, context.archiveStaging) { job.ensureActive() } }
             }
             changeRestorePreview(RestorePreview.Complete(checkNotNull(staged)))
             staged = null
@@ -279,9 +279,9 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     fun previewRecovery() = operation { changeRestorePreview(RestorePreview.Recovery(store.recoverySnapshot())) }
     internal fun exportArchive(uri: Uri) = operation {
         withContext(Dispatchers.IO) {
-            val context = getApplication<Application>()
+            val context = getApplication<KeevoApplication>()
             val job = currentCoroutineContext()
-            val local = File.createTempFile("keevo-archive-", ".zip", context.cacheDir)
+            val local = File.createTempFile("keevo-archive-", ".zip", context.archiveStaging)
             try {
                 local.outputStream().use { store.exportArchive(it) }
                 val destination = context.contentResolver.openOutputStream(uri, "wt") ?: error("Não foi possível salvar o backup completo.")

@@ -3,6 +3,7 @@ package app.keevo.attachment
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import app.keevo.KeevoApplication
 import app.keevo.core.*
 import app.keevo.core.attachment.*
 import app.keevo.data.KeevoDatabase
@@ -56,6 +57,31 @@ class ArchiveRestoreTest {
         file.outputStream().use { KeevoArchive.write(it, incoming, listOf(attachment), files) }
         // The production path is also on the private internal volume with the CAS.
         return file.inputStream().use { KeevoArchive.prepare(it, folder.newFolder()) }
+    }
+
+    @Test fun `first archive use clears interrupted staging without removing a live preview or the CAS`() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<KeevoApplication>()
+        val staging = File(application.filesDir, "archive-staging")
+        val orphan = File(staging, "keevo-import-interrupted/source.zip")
+        check(orphan.parentFile!!.mkdirs())
+        orphan.writeBytes(importedBytes)
+        val partialExport = File(staging, "keevo-archive-interrupted.zip").apply { writeBytes(originalBytes) }
+        val files = attachmentFiles(context)
+        val attachment = install(files, originalBytes)
+
+        assertEquals(staging, application.archiveStaging)
+        assertFalse(orphan.exists())
+        assertFalse(partialExport.exists())
+        assertTrue(files.verified(attachment.sha256, attachment.size))
+
+        val archive = folder.newFile()
+        archive.outputStream().use { KeevoArchive.write(it, before, listOf(attachment), files) }
+        archive.inputStream().use { KeevoArchive.prepare(it, application.archiveStaging) }.use { preview ->
+            assertEquals(staging, application.archiveStaging)
+            assertEquals(listOf(attachment), preview.attachments)
+            assertTrue(staging.listFiles()!!.isNotEmpty())
+        }
+        assertTrue(staging.listFiles()!!.isEmpty())
     }
 
     @Test fun `fresh offline restore installs financial data and verified originals`() = runBlocking {

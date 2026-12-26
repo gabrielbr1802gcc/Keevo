@@ -36,6 +36,7 @@ import app.keevo.core.sync.SyncPermissions
 import java.time.LocalDate
 
 private enum class BackupExport { FINANCIAL, COMPLETE }
+internal const val RESTORE_PAIRED_WARNING = "Desvincule a sincronização antes de restaurar um backup."
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun KeevoApp(vm: KeevoViewModel, ledger: Ledger?, openReminders: Boolean = false) {
@@ -121,8 +122,9 @@ private enum class BackupExport { FINANCIAL, COMPLETE }
                 if (loadError) Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Heading("Seus dados foram preservados", "Não conseguimos abrir o banco. Tente novamente ou escolha um backup.")
                     Button(onClick = vm::load) { Text("Tentar novamente") }
-                    OutlinedButton(onClick = openArchive, enabled = !busy) { Text("Restaurar backup completo") }
-                    OutlinedButton(onClick = openJson, enabled = !busy) { Text("Restaurar JSON financeiro") }
+                    if (sync != null) Text(RESTORE_PAIRED_WARNING)
+                    OutlinedButton(onClick = openArchive, enabled = !busy && sync == null) { Text("Restaurar backup completo") }
+                    OutlinedButton(onClick = openJson, enabled = !busy && sync == null) { Text("Restaurar JSON financeiro") }
                 } else Box(Modifier.padding(40.dp)) { CircularProgressIndicator() }
             } else tabStates.SaveableStateProvider(selectedTab) { when (selectedTab) {
                 "reports" -> ReportsScreen(ledger, { filterOpen = true }, { vm.update(transform = it) })
@@ -160,10 +162,11 @@ private enum class BackupExport { FINANCIAL, COMPLETE }
         val preview = candidate.ledger
         AlertDialog(onDismissRequest = { if (!busy) vm.cancelRestore() }, title = { Text("Substituir os dados atuais?") }, text = {
             val summary = "${preview.expenses.size} lançamentos, ${preview.payments.size} pagamentos e ${preview.vehicles.size} veículos"
-            Text(if (attachmentCount != null)
+            val impact = if (attachmentCount != null)
                 "O backup contém $summary e $attachmentCount anexos. O histórico e os vínculos dos anexos serão substituídos. Uma cópia anterior ficará neste aparelho."
-                else "O backup contém $summary. Ele substitui o histórico financeiro e preserva os arquivos locais de anexos. Uma cópia anterior ficará neste aparelho.")
-        }, confirmButton = { TextButton(enabled = !busy, onClick = vm::confirmRestore) { Text("Restaurar backup") } },
+                else "O backup contém $summary. Ele substitui o histórico financeiro e preserva os arquivos locais de anexos. Uma cópia anterior ficará neste aparelho."
+            Text(if (sync == null) impact else "$impact\n\n$RESTORE_PAIRED_WARNING")
+        }, confirmButton = { TextButton(enabled = !busy && sync == null, onClick = vm::confirmRestore) { Text("Restaurar backup") } },
             dismissButton = { TextButton(enabled = !busy, onClick = vm::cancelRestore) { Text("Cancelar") } })
     }
 }

@@ -114,16 +114,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                 }
                 "sync" -> item { SyncSettings(vm) }
                 "data" -> {
+                    val canRestore = !busy && sync == null
                     if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (sync != null) item { Text(RESTORE_PAIRED_WARNING, style = MaterialTheme.typography.bodySmall) }
                     item { Button(enabled = !busy, onClick = onExportArchive, modifier = Modifier.fillMaxWidth()) { Text("Exportar backup completo") } }
-                    item { OutlinedButton(enabled = !busy, onClick = onImportArchive, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup completo") } }
+                    item { OutlinedButton(enabled = canRestore, onClick = onImportArchive, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup completo") } }
                     item { Text("O backup completo inclui os anexos. Baixe os originais remotos antes de exportar.", style = MaterialTheme.typography.bodySmall) }
                     item { OutlinedButton(enabled = !busy, onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exportar JSON financeiro") } }
-                    item { OutlinedButton(enabled = !busy, onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar JSON financeiro") } }
+                    item { OutlinedButton(enabled = canRestore, onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar JSON financeiro") } }
                     item { Text("O JSON tradicional não inclui os anexos.", style = MaterialTheme.typography.bodySmall) }
                     item { OutlinedButton(enabled = canCreate, onClick = onDrivvo, modifier = Modifier.fillMaxWidth()) { Text("Importar CSV do Drivvo") } }
                     item { OutlinedButton(enabled = canCreate, onClick = onDrivvoJson, modifier = Modifier.fillMaxWidth()) { Text("Importar JSON do Drivvo") } }
-                    item { TextButton(onClick = vm::previewRecovery) { Text("Recuperar estado anterior à restauração") } }
+                    item { TextButton(enabled = canRestore, onClick = vm::previewRecovery) { Text("Recuperar estado anterior à restauração") } }
                     item { Text("Arquivos são processados neste aparelho. A sincronização é opcional e não há telemetria. Backups não são criptografados pelo Keevo. Exportação CSV ainda não disponível.", style = MaterialTheme.typography.bodySmall) }
                 }
                 "reminders" -> {

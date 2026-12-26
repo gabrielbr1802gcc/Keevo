@@ -32,6 +32,23 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
 
 [Formato, limites e recuperação](backup-completo.md)
 
+### Revisão local da tarefa 02-portable-archive
+
+A revisão sobre `26be2ea` preservou o manifesto v1, o JSON financeiro 1–4,
+o SHA-256 padrão e a transação Room 7. A área privada de preparo agora é
+liberada no primeiro uso de backup completo após o reinício do processo.
+A interface informa o requisito de desvinculação antes da restauração e
+mantém o aviso de privacidade para as duas opções de exportação.
+
+Passaram 84 testes sintéticos de JVM, sendo 77 do core e sete do ZIP portátil,
+com `K2JVMCompiler` 2.1.20 e `JUnitCore` 4.13.2 executados diretamente no JDK 17.
+Também passaram os oito testes de `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v`.
+Em uma cópia só com arquivos rastreados, `gradle -p server :core:test test --offline --no-daemon --max-workers=2`
+parou ao abrir o socket local do processo Gradle. A validação complementar
+em namespace isolado com loopback passou com 77 testes de core, 112 Android
+e 15 do servidor, incluindo os testes de preparo e restauração. Lint, build
+Dev e installDist também passaram nos mesmos insumos de código.
+
 ## Histórico — branch `dev/attachments-cas`
 
 Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas

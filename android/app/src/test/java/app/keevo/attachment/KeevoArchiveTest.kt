@@ -61,6 +61,7 @@ class KeevoArchiveTest {
     @Test fun `two references share one object and restore byte for byte`() = runBlocking {
         val files = CasFiles(folder.newFolder())
         val first = fixture(files)
+        assertEquals("7380a975c4dba6855968cb41dff5ac95e73dd01c79808713dbc954659388c26b", first.sha256)
         val other = first.copy(id = UUID.randomUUID().toString(), name = "Outra referência.pdf")
         val archive = export(files, listOf(first, other))
         ZipFile(archive).use { zip ->
