@@ -21,6 +21,7 @@ class LedgerStore internal constructor(
     private val onSharedWrite: suspend () -> Unit = {}
 ) : java.io.Closeable {
     override fun close() = db.close()
+    internal fun observeSyncDiagnostic() = db.sync().observeDiagnostic()
     private val mutex = Mutex()
     private suspend fun activeRows(): LedgerRows {
         val dao = db.ledger()

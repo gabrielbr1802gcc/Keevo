@@ -2,6 +2,7 @@ package app.keevo.sync
 
 import android.content.Context
 import androidx.work.*
+import app.keevo.core.sync.AggregateKey
 import app.keevo.core.sync.PairResult
 import app.keevo.data.KeevoDatabase
 import kotlinx.coroutines.CancellationException
@@ -21,6 +22,8 @@ internal object PrivateSync {
     private val runs = Mutex()
     private val generation = MutableStateFlow(0L)
     val updates = generation.asStateFlow()
+    private val running = MutableStateFlow(false)
+    val isRunning = running.asStateFlow()
     private fun changed() { generation.update { it + 1 } }
     suspend fun pair(context: Context, trust: ServerTrust, invitation: String, deviceName: String, publish: Boolean) = runs.withLock {
         withDatabase(context) { db ->
@@ -85,6 +88,14 @@ internal object PrivateSync {
         SyncWorkSchedule.request(context, delay = 0)
     }
 
+    suspend fun previewConflicts(context: Context): ConflictPreview? = withDatabase(context) { SyncJournal(it).previewConflicts() }
+
+    suspend fun resolveConflicts(context: Context, preview: ConflictPreview, choices: Map<AggregateKey, ConflictChoice>) = runs.withLock {
+        withDatabase(context) { SyncJournal(it).resolveConflicts(preview, choices) }
+        changed()
+        requestAutomatic(context)
+    }
+
     suspend fun requestAutomatic(context: Context, periodic: Boolean = false) = withContext(Dispatchers.IO) {
         try { SyncWorkSchedule.request(context, periodic) }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -110,14 +121,19 @@ internal object PrivateSync {
         withDatabase(context) { db ->
             val journal = SyncJournal(db)
             val session = journal.session() ?: return@withLock ListenableWorker.Result.success()
-            if (session.blocked != null && session.blocked != "permissions") return@withLock ListenableWorker.Result.success()
+            if (session.blocked !in setOf(null, "conflict", "permissions")) return@withLock ListenableWorker.Result.success()
             try {
                 val profile = SyncCredentials(context).read()
                 if (profile == null || profile.pairing.datasetId != session.datasetId || profile.pairing.deviceId != session.deviceId) {
                     journal.block(session, "credentials")
                     return@withLock ListenableWorker.Result.success()
                 }
-                val network = localSyncNetwork(context) ?: return@withLock ListenableWorker.Result.retry()
+                val network = localSyncNetwork(context)
+                if (network == null) {
+                    journal.recordAttempt(session, SyncAttemptFailure.NO_NETWORK)
+                    return@withLock ListenableWorker.Result.retry()
+                }
+                running.value = true
                 val more = SyncTransport(profile.trust(), network).use {
                     exchange(journal, session, profile.pairing, it)
                 }
@@ -126,29 +142,45 @@ internal object PrivateSync {
             catch (e: SyncHttpFailure) {
                 when (e.status) {
                     401, 403 -> journal.block(session, "credentials")
-                    409 -> journal.block(session, if (e.code == null) "conflict" else "protocol", rejected = e.code == null)
-                    400, 413 -> journal.block(session, if (e.status == 413) "limit" else "invalid", rejected = true)
-                    in 500..599, 429 -> return@withLock ListenableWorker.Result.retry()
+                    409 -> journal.block(session, when {
+                        e.revisionConflict -> "conflict"
+                        e.code == "cursor_ahead" -> "cursor"
+                        else -> "protocol"
+                    }, rejected = e.revisionConflict)
+                    400, 413 -> journal.block(session, if (e.status == 413) "limit" else "invalid")
+                    in 500..599, 429 -> {
+                        journal.recordAttempt(session, if (e.status == 429) SyncAttemptFailure.RATE_LIMIT else SyncAttemptFailure.SERVER_UNAVAILABLE)
+                        return@withLock ListenableWorker.Result.retry()
+                    }
                     else -> journal.block(session, "protocol")
                 }
                 ListenableWorker.Result.success()
             } catch (_: SSLHandshakeException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
             catch (_: SSLPeerUnverifiedException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
             catch (_: java.security.cert.CertificateException) { journal.block(session, "tls"); ListenableWorker.Result.success() }
-            catch (_: IOException) { ListenableWorker.Result.retry() }
+            catch (_: IOException) { journal.recordAttempt(session, SyncAttemptFailure.CONNECTION); ListenableWorker.Result.retry() }
             catch (_: kotlinx.serialization.SerializationException) {
                 journal.block(session, "protocol"); ListenableWorker.Result.success()
             } catch (_: java.security.GeneralSecurityException) {
                 journal.block(session, "credentials"); ListenableWorker.Result.success()
             } catch (_: IllegalArgumentException) {
                 journal.block(session, "protocol"); ListenableWorker.Result.success()
+            } finally {
+                running.value = false
             }
         }
     }
 
     /** True when the run used its time/page budget and still needs a continuation. */
     internal suspend fun exchange(journal: SyncJournal, session: SyncSession, pairing: PairResult, client: SyncTransport): Boolean =
-        try { exchangePages(journal, session, pairing, client) }
+        try {
+            val more = exchangePages(journal, session, pairing, client)
+            val state = journal.session()
+            if (!more && state?.mode == ACTIVE && state.blocked == null && state.pending == null) {
+                journal.recordAttempt(session, completedAt = System.currentTimeMillis())
+            }
+            more
+        }
         catch (failure: SyncHttpFailure) {
             if (failure.status != 403 || failure.code != "permission_denied") throw failure
             journal.block(session, "permissions", granted = failure.permissions)
@@ -157,23 +189,36 @@ internal object PrivateSync {
 
     private suspend fun exchangePages(journal: SyncJournal, session: SyncSession, pairing: PairResult, client: SyncTransport): Boolean {
         val started = System.nanoTime()
-        val refreshed = journal.refreshPermissions(session, client.permissions(pairing))
-        if (refreshed == null || refreshed.blocked != null) return false
+        val refreshed = journal.refreshPermissions(session, client.permissions(pairing)) ?: return false
+        journal.resumeIfResolved(refreshed)
+        var rebased = false
+        suspend fun send(state: SyncSession) {
+            val request = journal.prepare(state) ?: return
+            try { journal.acknowledge(state, request, client.push(pairing, request)) }
+            catch (failure: SyncHttpFailure) {
+                if (!failure.revisionConflict || state.mode != ACTIVE) throw failure
+                journal.rejectForRebase(state, request)
+                rebased = true
+            }
+        }
         repeat(32) {
             if (System.nanoTime() - started >= 60_000_000_000L) return true
             val state = journal.session()?.takeIf { it.blocked == null } ?: return false
             // Recover a previously sent operation before consuming remote state.
             if (state.acknowledged == null && (state.mode == PUBLISH || state.pending != null)) {
-                val request = journal.prepare(state) ?: return false
-                journal.acknowledge(state, request, client.push(pairing, request))
+                send(state)
+                if (journal.session()?.pending == null && !rebased) return false
             } else {
                 val page = client.pull(pairing, state.cursor)
                 if (!journal.applyPage(state, page)) return false
                 if (page.batches.isEmpty()) {
-                    val request = journal.prepare(state) ?: return false
-                    journal.acknowledge(state, request, client.push(pairing, request))
+                    // A rejected operation must see new revisions before preparing another UUID.
+                    if (rebased) return true
+                    send(state)
+                    if (journal.session()?.pending == null && !rebased) return false
                 }
             }
+            if (rebased && journal.session()?.cursor != state.cursor) rebased = false
         }
         return true
     }

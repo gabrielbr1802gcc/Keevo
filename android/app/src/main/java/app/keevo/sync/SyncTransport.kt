@@ -73,7 +73,7 @@ internal class SyncCredentials(context: Context) {
 }
 
 internal class SyncHttpFailure(
-    val status: Int, val code: String?, val permissions: SyncPermissions? = null
+    val status: Int, val code: String?, val permissions: SyncPermissions? = null, val revisionConflict: Boolean = false
 ) : IOException("Falha na API de sincronização.")
 
 internal class SyncTransport(
@@ -160,11 +160,16 @@ internal class SyncTransport(
         }.build()
         client.newCall(request).execute().use { response ->
             if (response.code != 200) {
-                val code = response.body?.byteStream()?.let {
-                    runCatching { syncJson.decodeFromString<SyncError>(it.readSyncBytes(16 * 1024).decodeToString()).code }.getOrNull()
+                val errorBody = response.body?.byteStream()?.let {
+                    val limit = if (response.code == 409) SYNC_MAX_BYTES else 16 * 1024
+                    runCatching { it.readSyncBytes(limit).decodeToString(throwOnInvalidSequence = true) }.getOrNull()
                 }
+                val code = errorBody?.let { runCatching { syncJson.decodeFromString<SyncError>(it).code }.getOrNull() }
+                val revisionConflict = response.code == 409 && body != null && code == null && errorBody?.let {
+                    runCatching { syncJson.decodeFromString<ConflictResult>(it) }.isSuccess
+                } == true
                 val granted = response.header(SYNC_PERMISSIONS_HEADER)?.let { runCatching { SyncPermissions.parse(it) }.getOrNull() }
-                throw SyncHttpFailure(response.code, code, granted)
+                throw SyncHttpFailure(response.code, code, granted, revisionConflict)
             }
             val bytes = response.body?.byteStream()?.readSyncBytes(responseLimit) ?: throw IOException("Resposta vazia.")
             syncJson.decodeFromString(bytes.decodeToString(throwOnInvalidSequence = true))

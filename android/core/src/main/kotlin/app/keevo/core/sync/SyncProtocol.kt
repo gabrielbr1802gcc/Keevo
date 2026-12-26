@@ -4,6 +4,7 @@ import app.keevo.core.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
+const val SYNC_PROTOCOL_VERSION = 1
 const val SYNC_MAX_BYTES = 8 * 1024 * 1024
 const val SYNC_MAX_MUTATIONS = 20_000
 const val SYNC_MAX_AGGREGATE_BYTES = 256 * 1024

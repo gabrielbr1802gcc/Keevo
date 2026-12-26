@@ -14,7 +14,7 @@ internal object SyncWorkSchedule {
 
     suspend fun request(context: Context, periodic: Boolean = false, delay: Long = 4) = scheduling.withLock {
         val session = PrivateSync.status(context) ?: return@withLock
-        if (session.blocked != null && session.blocked != "permissions") return@withLock
+        if (session.blocked !in setOf(null, "permissions") && !(delay == 0L && session.blocked == "conflict")) return@withLock
         val work = WorkManager.getInstance(context)
         if (periodic) {
             // CONNECTED can require internet validation even on an otherwise usable LAN.

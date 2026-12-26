@@ -15,16 +15,27 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.keevo.KeevoViewModel
 import app.keevo.core.sync.DevicePermission
+import app.keevo.core.sync.SYNC_PROTOCOL_VERSION
 import app.keevo.core.sync.SyncPermissions
 import app.keevo.sync.ACTIVE
+import app.keevo.sync.ConflictPreview
 import app.keevo.sync.ImportedCa
 import app.keevo.sync.ServerTrust
 import app.keevo.sync.SyncTransport
+import app.keevo.sync.SyncDiagnostic
+import app.keevo.sync.SyncAttemptFailure
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable internal fun SyncSettings(vm: KeevoViewModel) {
     val state by vm.sync.collectAsStateWithLifecycle()
     val configured by vm.serverTrust.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val diagnostic by vm.syncDiagnostic.collectAsStateWithLifecycle()
+    val running by vm.syncRunning.collectAsStateWithLifecycle()
+    val ledger by vm.ledger.collectAsStateWithLifecycle()
+    var comparison by remember { mutableStateOf<ConflictPreview?>(null) }
     val current = state
     var host by remember(configured) { mutableStateOf(configured?.endpoint.orEmpty()) }
     var caDer by remember(configured) { mutableStateOf(configured?.caDer) }
@@ -49,6 +60,7 @@ import app.keevo.sync.SyncTransport
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val paired = current != null
+        SyncDiagnosticPanel(paired, diagnostic, running)
         OutlinedTextField(host, { next ->
             if (runCatching { SyncTransport.validateEndpoint(next).toString() }.getOrNull() != endpoint) {
                 caDer = null
@@ -89,28 +101,25 @@ import app.keevo.sync.SyncTransport
             OutlinedButton(onClick = { action = "join" }, enabled = enabled) { Text("Entrar em conjunto existente") }
         } else {
             if (candidate != configured && validated) Button(enabled = !busy, onClick = { action = "apply" }) { Text("Aplicar confiança testada") }
-            Text(when (current.blocked) {
-                "conflict" -> "Sincronização pausada por conflito. Seus dados locais foram preservados."
-                "permissions" -> "Sincronização pausada por permissões. Seus dados e envios pendentes continuam no aparelho."
-                "credentials" -> "Credencial indisponível ou revogada. Desvincule este aparelho para parear novamente."
-                "tls" -> "O certificado do servidor não pôde ser validado. Confira o endereço e a confiança do certificado."
-                "limit" -> "O lote excede o limite de sincronização. Seus dados permanecem no aparelho."
-                "invalid" -> "O servidor recusou o lote. Seus dados permanecem no aparelho."
-                "protocol" -> "O servidor e o aparelho precisam ser reconciliados antes de continuar."
-                else -> if (current.mode == ACTIVE) "Aparelho pareado." else "Primeira sincronização pendente."
-            })
-            val granted = current.permissionsMask?.let(::SyncPermissions)
-            val actions = mapOf(DevicePermission.READ to "ler", DevicePermission.CREATE to "criar",
-                DevicePermission.UPDATE to "editar", DevicePermission.DELETE to "excluir")
-            Text(granted?.let { permissions ->
-                "Permissões do servidor · " + actions.filterKeys { it in permissions }.values.joinToString(", ").ifEmpty { "nenhuma" }
-            } ?: "Permissões do servidor ainda não consultadas.", style = MaterialTheme.typography.bodySmall)
+            val granted = diagnostic?.permissionsMask?.let(::SyncPermissions)
             if (granted != null && DevicePermission.READ !in granted) Text("A leitura é necessária para sincronizar no Android.")
-            if (current.blocked in setOf(null, "tls", "permissions") && candidate == configured) {
-                Button(onClick = vm::syncNow, enabled = !busy) { Text("Sincronizar agora") }
+            if (current.blocked in setOf(null, "tls", "permissions", "conflict") && candidate == configured) {
+                Button(onClick = vm::syncNow, enabled = !busy && !running) {
+                    Text(if (current.blocked == "conflict") "Verificar conflito e permissões" else "Sincronizar agora")
+                }
             }
-            if (current.blocked == "conflict") OutlinedButton(onClick = { action = "accept" }, enabled = !busy) { Text("Receber versão do servidor") }
+            if (current.blocked == "conflict") {
+                if (diagnostic?.canCompare == true && (granted == null || DevicePermission.READ in granted)) {
+                    OutlinedButton(onClick = { vm.compareSyncConflicts { comparison = it } }, enabled = !busy && !running) { Text("Comparar lançamentos") }
+                }
+                OutlinedButton(onClick = { action = "accept" }, enabled = !busy) { Text("Receber versão do servidor") }
+            }
             OutlinedButton(onClick = { action = "detach" }, enabled = !busy) { Text("Desvincular e manter dados locais") }
+        }
+    }
+    comparison?.let { preview ->
+        SyncConflictDialog(preview, ledger, busy, { comparison = null }) { choices ->
+            vm.resolveSyncConflicts(preview, choices) { comparison = null }
         }
     }
     imported?.let { (origin, certificate) ->
@@ -137,6 +146,7 @@ import app.keevo.sync.SyncTransport
                 "detach" -> "O aparelho mantém os dados locais e encerra o pareamento. O cursor e a fila de envio deste perfil serão descartados. O administrador pode revogar a credencial do lado do servidor."
                 "remove" -> if (current == null) "Remover a CA importada e usar a confiança padrão do Android?" else "Preparar a troca para confiança padrão? A confiança atual continua ativa até você testar e aplicar a nova configuração."
                 "apply" -> "O certificado será verificado novamente. O mesmo pareamento e as operações pendentes serão mantidos."
+                "accept" -> "A recuperação integral encerra a fila local inteira. Quando a réplica for recebida, o histórico local anterior ficará na recuperação, e o histórico do servidor ficará ativo."
                 else -> "O aparelho receberá os dados compartilhados. Os dados locais anteriores ficarão na recuperação de estado anterior."
             })
         }, confirmButton = { TextButton(enabled = !busy, onClick = {
@@ -155,5 +165,48 @@ import app.keevo.sync.SyncTransport
                 }
             }
         }) { Text("Confirmar") } }, dismissButton = { TextButton(onClick = { action = null }) { Text("Cancelar") } })
+    }
+}
+
+@Composable private fun SyncDiagnosticPanel(paired: Boolean, snapshot: SyncDiagnostic?, running: Boolean) {
+    val granted = snapshot?.permissionsMask?.let(::SyncPermissions)
+    val last = snapshot?.lastSuccessAt?.let {
+        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+    }
+    val state = when {
+        running -> "Em andamento"
+        !paired -> "Desvinculado"
+        snapshot?.blocked != null -> "Pausado"
+        snapshot?.lastFailure != null -> "Aguardando nova tentativa"
+        snapshot?.mode == ACTIVE -> "Pronto"
+        else -> "Primeira sincronização pendente"
+    }
+    val reason = when (snapshot?.blocked) {
+        "conflict" -> if (snapshot.canCompare) "Lançamentos divergentes aguardam revisão." else "Conflito no lote ou nos vínculos. Recuperação integral disponível."
+        "permissions" -> "Permissões insuficientes. A fila e os dados locais foram preservados."
+        "credentials" -> "Credencial indisponível ou revogada."
+        "tls" -> "O certificado do servidor não pôde ser validado."
+        "limit" -> "O lote excede o limite de sincronização."
+        "invalid" -> "O servidor recusou o lote por dados inválidos."
+        "cursor" -> "O servidor está atrás do histórico local. Consulte o operador antes de parear de novo."
+        "protocol" -> "Resposta incompatível. Consulte o operador."
+        else -> when (snapshot?.lastFailure) {
+            SyncAttemptFailure.NO_NETWORK.name -> "Sem Wi-Fi, Ethernet ou VPN disponível."
+            SyncAttemptFailure.CONNECTION.name -> "Conexão interrompida, indisponível ou fora do prazo."
+            SyncAttemptFailure.SERVER_UNAVAILABLE.name -> "Servidor temporariamente indisponível."
+            SyncAttemptFailure.RATE_LIMIT.name -> "Servidor limitou a frequência das tentativas."
+            else -> null
+        }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Diagnóstico da sincronização", style = MaterialTheme.typography.titleSmall)
+            Text("$state · Protocolo v$SYNC_PROTOCOL_VERSION", style = MaterialTheme.typography.bodySmall)
+            Text("Último sucesso · ${last ?: "Nenhum registrado"}", style = MaterialTheme.typography.bodySmall)
+            Text("Alterações pendentes · ${snapshot?.pendingCount ?: 0}", style = MaterialTheme.typography.bodySmall)
+            Text("Permissões · ${granted?.codes() ?: if (paired) "Ainda não informadas pelo servidor" else "Sem pareamento"}",
+                style = MaterialTheme.typography.bodySmall)
+            if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

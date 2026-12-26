@@ -5,6 +5,11 @@ plugins {
 }
 kotlin { jvmToolchain(17) }
 application { mainClass.set("app.keevo.server.MainKt") }
+distributions {
+    main {
+        contents { from("tools/keevo_backup.py") { into("tools") } }
+    }
+}
 dependencies {
     implementation(project(":core"))
     implementation("io.ktor:ktor-server-netty:3.1.3")

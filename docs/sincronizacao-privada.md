@@ -107,16 +107,42 @@ réplica recebida é aplicada. Enquanto o servidor estiver vazio ou indisponíve
 os dados locais permanecem disponíveis. Preferências e filtros continuam locais,
 com referências inexistentes removidas quando necessário.
 
-Uma edição remota sobre uma chave com edição local diferente, ou um conjunto
-mesclado que viole os vínculos, pausa a sincronização. O usuário pode desvincular
-o aparelho e manter a versão local, ou confirmar **Receber versão do servidor**.
-A segunda opção recebe novamente o histórico incremental e guarda o estado local
-anterior no slot de recuperação. Esse slot mantém uma cópia, como nas restaurações
-locais. A versão remota e o histórico aceito permanecem no servidor. Para recuperar
-uma cópia antiga como dados ativos é preciso desvincular primeiro. O app recusa uma
-restauração JSON enquanto estiver pareado para evitar propagação de um rollback
-local. Não há resolução automática por campo nem tela de comparação de valores
-conflitantes nesta etapa.
+### Diagnóstico e comparação
+
+O diagnóstico em **Ajustes → Sincronização privada** mostra o último ciclo
+concluído, a contagem de chaves distintas na outbox, estado atual, permissões,
+motivos predefinidos e protocolo v1. Dados de diagnóstico ficam no aparelho.
+Detalhes financeiros aparecem somente ao abrir uma comparação. Tokens,
+payloads, nomes e mensagens de exceção ficam fora do diagnóstico.
+
+Uma recusa de push com conflito de revisão confirmado pelo servidor encerra
+somente o envelope rejeitado. A outbox permanece. O cliente volta ao pull
+para comparar as alterações locais com a revisão recebida. Perda de resposta
+mantém o envelope original para reenvio idempotente.
+
+Quando os conflitos de uma página envolvem apenas lançamentos, a página
+permanece em blocos no Room 5 e o cursor aguarda a decisão. A comparação
+mostra os campos divergentes. Escolhe-se uma versão inteira para cada
+lançamento e confirma-se a página em uma transação. Alterações de posição
+sem mudança de conteúdo não interferem em um lançamento editado localmente.
+Uma mudança local no item ou nos direitos registrados exige atualizar a
+comparação. O servidor continua autorizando cada envio.
+
+Escolher o servidor limpa a pendência daquele lançamento. Manter o local
+prepara uma nova tentativa com a revisão recebida e exige a permissão
+correspondente. Se houver tombstone remoto, manter a cópia local exige
+`c` e cria um novo ID. A identidade excluída fica reservada. A escolha não
+antecipa revisões ainda não recebidas. O pull continua antes do próximo push,
+e uma revisão posterior pode abrir outra comparação. A outbox dos
+lançamentos independentes e os envelopes já aceitos ficam preservados.
+
+Conflitos em catálogos, lotes que deixariam vínculos inválidos e falhas
+na publicação inicial podem exigir **Receber versão do servidor**. A opção
+integral encerra a fila do perfil. Quando a réplica é aplicada, o histórico
+ativo anterior fica no slot de recuperação. Esse slot mantém uma cópia,
+como nas restaurações locais. Para usar o backup JSON como dados ativos
+novamente, desvincule primeiro e reveja as pendências. Consulte o
+[procedimento de reconciliação após restaurar o servidor](recuperacao-sync.md).
 
 O aparelho guarda credenciais criptografadas com AES-GCM e chave do Android
 Keystore, fora dos backups do Keevo. A conexão usa TLS 1.2/1.3, valida cadeia,

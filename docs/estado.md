@@ -1,4 +1,50 @@
-# Estado — branch `dev/sync-events-permissions`
+# Estado — branch `dev/sync-recovery-observability`
+
+Base `79cc68d`. O Android grava no Room 5 o último ciclo concluído, a
+categoria da última falha e a página necessária à comparação por lançamento.
+O protocolo v1, o schema do backend e o formato de backup financeiro não mudam.
+A contagem de pendências vem da outbox. A migração conserva revisões,
+credenciais e envios preparados. A primeira sincronização concluída após
+a migração preenche a data do diagnóstico.
+
+O Journal recebe decisões por lançamento sobre a revisão recebida, valida a
+página inteira em transação e mantém pendências independentes. A comparação
+usa a última permissão recebida. O backend revalida a permissão e a revisão de
+cada envio. Não há mesclagem automática por campo. Lotes com cadastros em
+conflito e escolhas com vínculos incompatíveis exigem revisão ou a opção de
+recuperação integral. Versões anteriores do Android não abrem Room 5.
+
+A distribuição do servidor inclui o utilitário Python para snapshots
+consistentes, integridade, retenção e ensaio. A recuperação produz uma cópia
+isolada com identidade nova e credenciais antigas revogadas. Troca do banco
+ativo e reconciliação são ações do operador. Testes e ensaios desta branch usam
+somente dados sintéticos. A publicação, o servidor em produção e a `main`
+permanecem na revisão anterior.
+
+As suítes sintéticas passaram com 77 testes de core, 95 de Android, 10 de
+servidor e seis da ferramenta de manutenção. A cobertura inclui migrações
+interrompidas com rollback, conflitos simultâneos, permissões alteradas,
+revisões de posição, falhas de integridade e preservação do journal. O
+ensaio também abriu no binário do servidor um candidato criado a partir
+de um SQLite sintético do próprio backend.
+
+Builds Android debug e release e a distribuição do backend passaram.
+Lint sem erros, com oito avisos preexistentes. O manifesto mantém as mesmas
+permissões da RC pública. A inspeção dos APKs não encontrou segredos, fixtures
+ou novos endpoints privados. A validação de interface e recuperação ocorreu
+em testes locais, sem ensaio em aparelho físico ou implantação no Debian.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+./android/gradlew -p server test :core:test installDist --offline --no-daemon
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+```
+
+[Runbook de recuperação](recuperacao-sync.md) ·
+[Diagnóstico e comparação](sincronizacao-privada.md#diagnóstico-e-comparação)
+
+## Histórico — branch `dev/sync-events-permissions`
 
 Base `21065ff`. A branch implementa sincronização por eventos e permissões por
 dispositivo, com migração local Room 3 → 4 para a última política recebida e

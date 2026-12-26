@@ -4,6 +4,7 @@ import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.keevo.core.sync.*
+import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "sync_session")
 internal data class SyncSession(
@@ -15,7 +16,9 @@ internal data class SyncSession(
     val pending: String? = null,
     val acknowledged: Long? = null,
     val blocked: String? = null,
-    val permissionsMask: Int? = null
+    val permissionsMask: Int? = null,
+    val lastSuccessAt: Long? = null,
+    val lastFailure: String? = null
 ) {
     fun editPermissions(): SyncPermissions {
         val granted = permissionsMask?.let(::SyncPermissions) ?: SyncPermissions.ALL
@@ -37,6 +40,21 @@ internal data class OutboxKey(val kind: String, val aggregateId: String) {
 @Entity(tableName = "sync_pending_chunks")
 internal data class PendingChunk(@PrimaryKey val position: Int, val bytes: ByteArray)
 
+@Entity(tableName = "sync_conflict_chunks")
+internal data class ConflictChunk(@PrimaryKey val position: Int, val bytes: ByteArray)
+
+internal data class SyncDiagnostic(
+    val mode: String,
+    val blocked: String?,
+    val permissionsMask: Int?,
+    val lastSuccessAt: Long?,
+    val lastFailure: String?,
+    val pendingCount: Int,
+    val canCompare: Boolean
+)
+
+internal enum class SyncAttemptFailure { NO_NETWORK, CONNECTION, SERVER_UNAVAILABLE, RATE_LIMIT }
+
 @Dao internal interface SyncDao {
     @Query("SELECT * FROM sync_session WHERE id = 1") suspend fun session(): SyncSession?
     @Upsert suspend fun save(session: SyncSession)
@@ -51,6 +69,13 @@ internal data class PendingChunk(@PrimaryKey val position: Int, val bytes: ByteA
     @Query("DELETE FROM sync_session") suspend fun clearSession()
     @Query("DELETE FROM sync_remote") suspend fun clearRemote()
     @Query("DELETE FROM sync_outbox") suspend fun clearOutbox()
+    @Insert suspend fun insertConflictChunks(rows: List<ConflictChunk>)
+    @Query("SELECT * FROM sync_conflict_chunks ORDER BY position") suspend fun conflictChunks(): List<ConflictChunk>
+    @Query("DELETE FROM sync_conflict_chunks") suspend fun clearConflictChunks()
+    @Query("""SELECT mode, blocked, permissionsMask, lastSuccessAt, lastFailure,
+        (SELECT count(*) FROM sync_outbox) AS pendingCount,
+        EXISTS(SELECT 1 FROM sync_conflict_chunks) AS canCompare FROM sync_session WHERE id = 1""")
+    fun observeDiagnostic(): Flow<SyncDiagnostic?>
 }
 
 internal object SyncMigration : Migration(2, 3) {
@@ -65,5 +90,13 @@ internal object SyncMigration : Migration(2, 3) {
 internal object SyncPermissionsMigration : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE sync_session ADD COLUMN `permissionsMask` INTEGER")
+    }
+}
+
+internal object SyncRecoveryMigration : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sync_session ADD COLUMN `lastSuccessAt` INTEGER")
+        db.execSQL("ALTER TABLE sync_session ADD COLUMN `lastFailure` TEXT")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `sync_conflict_chunks` (`position` INTEGER NOT NULL, `bytes` BLOB NOT NULL, PRIMARY KEY(`position`))")
     }
 }
