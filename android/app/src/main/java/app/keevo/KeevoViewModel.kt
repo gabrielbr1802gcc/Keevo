@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.keevo.core.*
+import app.keevo.attachment.*
+import app.keevo.data.KeevoDatabase
 import app.keevo.core.sync.AggregateKey
 import app.keevo.data.LedgerStore
 import app.keevo.sync.ConflictChoice
@@ -25,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.withContext
 
 class KeevoViewModel(application: Application) : AndroidViewModel(application) {
@@ -50,6 +53,45 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     internal val syncDiagnostic = PrivateSync.updates.flatMapLatest { store.observeSyncDiagnostic() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     internal val syncRunning = PrivateSync.isRunning
+    internal val attachmentChanges = AttachmentSync.updates
+    internal val attachmentStatus = AttachmentSync.status
+    private val _wifiAttachments = MutableStateFlow(wifiAttachments(application))
+    internal val wifiAttachmentDownloads = _wifiAttachments.asStateFlow()
+
+    internal fun setWifiAttachmentDownloads(enabled: Boolean) {
+        setWifiAttachments(getApplication(), enabled)
+        _wifiAttachments.value = enabled
+        if (enabled) viewModelScope.launch { AttachmentSync.schedule(getApplication()) }
+    }
+
+    private suspend fun <T> withAttachments(block: suspend (LocalAttachments) -> T): T = withContext(Dispatchers.IO) {
+        val context = getApplication<Application>()
+        val db = KeevoDatabase.builder(context).build()
+        try { block(LocalAttachments(context, db)) } finally { db.close() }
+    }
+
+    internal suspend fun attachmentsFor(id: String): List<VisibleAttachment> = withAttachments { it.list(id) }
+    internal fun addAttachment(expenseId: String, uri: Uri, cameraFile: File? = null) = operation {
+        try { withAttachments { it.add(expenseId, uri, if (cameraFile != null) "Foto.jpg" else null) } }
+        finally { cameraFile?.delete() }
+        AttachmentSync.changed()
+        AttachmentSync.schedule(getApplication())
+    }
+    internal fun removeAttachment(id: String) = operation {
+        withAttachments { it.remove(id) }
+        AttachmentSync.changed()
+        AttachmentSync.schedule(getApplication())
+    }
+    internal fun openAttachment(row: AttachmentRow, open: (File) -> Unit) = operation {
+        val file = withAttachments { it.openOrRequest(row.id) }
+        if (file != null) open(file)
+        else {
+            AttachmentSync.changed()
+            AttachmentSync.schedule(getApplication())
+            notify("Download solicitado. Você pode abrir o anexo quando ele estiver disponível.")
+        }
+    }
+    internal fun retryAttachments() = operation { AttachmentSync.schedule(getApplication()) }
     private val _serverTrust = MutableStateFlow<ServerTrust?>(null)
     internal val serverTrust = _serverTrust.asStateFlow()
     init {

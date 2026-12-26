@@ -1,5 +1,7 @@
 from contextlib import closing
 from datetime import datetime, timezone
+import hashlib
+import json
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -23,7 +25,7 @@ class BackupTest(unittest.TestCase):
         connection = self.enterContext(closing(sqlite3.connect(self.source)))
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA wal_autocheckpoint=0")
-        permissions = ", permissions INTEGER NOT NULL DEFAULT 15" if schema == 2 else ""
+        permissions = ", permissions INTEGER NOT NULL DEFAULT 15" if schema >= 2 else ""
         connection.executescript(f"""
             CREATE TABLE dataset (singleton INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE);
             CREATE TABLE devices (id TEXT PRIMARY KEY, name TEXT, token_digest TEXT, active INTEGER{permissions});
@@ -41,6 +43,10 @@ class BackupTest(unittest.TestCase):
             INSERT INTO change_batches VALUES(1,'{{}}');
             INSERT INTO operations VALUES('synthetic-id','synthetic-operation','synthetic-digest',1);
         """)
+        if schema == 3:
+            connection.execute("""CREATE TABLE attachment_refs (id TEXT PRIMARY KEY, expense_id TEXT, sha256 TEXT,
+                name TEXT, mime TEXT, size INTEGER, added_at TEXT, owner_id TEXT REFERENCES devices(id),
+                cursor INTEGER UNIQUE, deleted INTEGER)""")
         return connection
 
     def test_snapshot_captures_committed_wal_and_excludes_uncommitted_write(self):
@@ -90,7 +96,7 @@ class BackupTest(unittest.TestCase):
         db = self.fixture()
         with self.assertRaises(backup.MaintenanceError):
             backup.inspect(self.source, target_schema=1)
-        db.execute("PRAGMA user_version=3")
+        db.execute("PRAGMA user_version=4")
         with self.assertRaises(backup.MaintenanceError):
             backup.inspect(self.source)
         self.assertEqual([], list(self.destination.iterdir()))
@@ -135,6 +141,56 @@ class BackupTest(unittest.TestCase):
         self.assertTrue(newest.exists())
         self.assertFalse(expired.exists())
         self.assertTrue(unmanaged.exists())
+
+    def cas_fixture(self):
+        db = self.fixture(schema=3)
+        content = b"%PDF-1.4\nSynthetic backup content"
+        digest = hashlib.sha256(content).hexdigest()
+        source = self.root / "synthetic-cas"
+        file = source / digest[:2] / digest
+        file.parent.mkdir(parents=True)
+        file.write_bytes(content)
+        args = ("synthetic-expense", digest, "Synthetic.pdf", "application/pdf", len(content), "2024-01-01T00:00:00Z", "synthetic-id")
+        db.execute("INSERT INTO attachment_refs VALUES ('confirmed', ?, ?, ?, ?, ?, ?, ?, 1, 0)", args)
+        db.execute("INSERT INTO attachment_refs VALUES ('staged', ?, ?, ?, ?, ?, ?, ?, NULL, 0)", args)
+        db.commit()
+        return source, digest, content
+
+    def test_cas_backup_reuses_objects_and_keeps_them_after_retention(self):
+        source, digest, content = self.cas_fixture()
+        objects = self.destination / "objects"
+        first = self.destination / "keevo-20240108T000000000000Z.sqlite"
+        second = self.destination / "keevo-20250108T000000000000Z.sqlite"
+        backup.publish(self.source, first, cas_root=source, backup_objects=objects)
+        file = objects / digest[:2] / digest
+        identity = file.stat().st_ino
+        backup.publish(self.source, second, cas_root=source, backup_objects=objects)
+        self.assertEqual(identity, file.stat().st_ino)
+        self.assertEqual({digest: len(content)}, json.loads(second.with_suffix(".manifest.json").read_text())["objects"])
+        subprocess.run([sys.executable, backup.__file__, "retention", str(self.destination),
+                        "--daily", "1", "--weekly", "0", "--monthly", "0", "--apply"],
+                       check=True, capture_output=True, text=True)
+        self.assertFalse(first.exists())
+        self.assertFalse(first.with_suffix(".manifest.json").exists())
+        self.assertEqual(content, file.read_bytes())
+        backup.check_objects(second, 3, objects)
+
+    def test_cas_recovery_keeps_confirmed_objects_and_refuses_corrupt_backup_bytes(self):
+        source, digest, content = self.cas_fixture()
+        objects = self.destination / "objects"
+        snapshot = self.destination / "snapshot.sqlite"
+        candidate = self.destination / "candidate.sqlite"
+        backup.publish(self.source, snapshot, cas_root=source, backup_objects=objects)
+        self.assertEqual(0, backup.publish(snapshot, candidate, cas_root=objects, reconcile=True).devices)
+        recovered_file = candidate.with_suffix(".sqlite.objects") / digest[:2] / digest
+        self.assertEqual(content, recovered_file.read_bytes())
+        with closing(sqlite3.connect(candidate)) as db:
+            self.assertEqual([("confirmed",)], db.execute("SELECT id FROM attachment_refs").fetchall())
+        (objects / digest[:2] / digest).write_bytes(b"x" * len(content))
+        unusable = self.destination / "unusable.sqlite"
+        with self.assertRaisesRegex(backup.MaintenanceError, "digest"):
+            backup.publish(snapshot, unusable, cas_root=objects, reconcile=True)
+        self.assertFalse(unusable.exists())
 
 
 if __name__ == "__main__":

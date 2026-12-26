@@ -1,4 +1,50 @@
-# Estado — branch `dev/sync-recovery-observability`
+# Estado — branch `dev/attachments-cas`
+
+Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas
+separadas dos lançamentos. A extensão `attachments-v1` do servidor usa
+SQLite 3 para as referências e um CAS privado para os originais. O cliente
+financeiro v1 continua compatível. O backend anterior requer seu schema
+correspondente para rollback.
+
+O clipe fica no editor de lançamentos salvos. Arquivos existentes e captura
+usam seletores nativos, sem novas permissões de câmera ou armazenamento.
+Os arquivos podem ser abertos offline e o download pode ser solicitado por
+anexo ou ativado para a rede Wi-Fi selecionada. A fila permanece disponível
+em servidor legado e após falhas de transferência. Referências são
+vinculadas ao conjunto para evitar reenvio automático a outro servidor.
+
+Na recuperação, o utilitário valida o snapshot SQLite, seu manifesto e
+os objetos referenciados. Gerações de backup compartilham objetos imutáveis
+e não acionam coleta destrutiva. A exportação completa com anexos está
+projetada. O importador e exportador JSON financeiro continuam compatíveis.
+
+O módulo inicial reinicia transferências interrompidas desde o começo.
+Limites de disco, ativação no Debian e validação da câmera e do visualizador
+em aparelho físico ainda dependem do ambiente de destino. Testes desta
+branch usam somente dados sintéticos. Produção, releases e `main` ficam
+fora do escopo desta entrega.
+
+Passaram 77 testes do core, 99 do Android, 15 do backend e oito das
+ferramentas de backup. Os casos incluem duplicação, limite de 20 MiB,
+hash inválido, interrupção, autorização antes da confirmação,
+incompatibilidade de schema, reabertura, rede HTTPS em loopback e cópia
+isolada com objetos corrompidos recusados.
+
+As builds Android debug e release e a distribuição do backend passaram.
+O lint ficou sem erros, com nove avisos, incluindo uma sugestão de KTX para
+preferências de download. Os APKs mantêm as permissões da RC pública. A
+inspeção local não encontrou fixtures, segredos ou novos endpoints privados.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+./android/gradlew -p server test :core:test installDist --offline --no-daemon
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+```
+
+[Contrato CAS e exportação futura](anexos-cas.md) · [Runbook de recuperação](recuperacao-sync.md)
+
+## Histórico — branch `dev/sync-recovery-observability`
 
 Base `79cc68d`. O Android grava no Room 5 o último ciclo concluído, a
 categoria da última falha e a página necessária à comparação por lançamento.

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.*
 import app.keevo.core.sync.AggregateKey
 import app.keevo.core.sync.PairResult
+import app.keevo.attachment.AttachmentSync
 import app.keevo.data.KeevoDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +81,7 @@ internal object PrivateSync {
         SyncCredentials(context).clear()
         ServerTrustDraft(context).clear()
         SyncWorkSchedule.cancel(context)
+        AttachmentSync.cancel(context)
         changed()
     }
     suspend fun acceptServer(context: Context) = runs.withLock {
@@ -137,6 +139,7 @@ internal object PrivateSync {
                 val more = SyncTransport(profile.trust(), network).use {
                     exchange(journal, session, profile.pairing, it)
                 }
+                AttachmentSync.schedule(context)
                 if (more) ListenableWorker.Result.retry() else ListenableWorker.Result.success()
             } catch (e: CancellationException) { throw e }
             catch (e: SyncHttpFailure) {

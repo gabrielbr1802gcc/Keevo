@@ -12,7 +12,7 @@ O script reporta schema, cursor e contagem de aparelhos ativos.
 umask 077
 install -d -m 700 ./snapshots ./isolado
 python3 server/tools/keevo_backup.py backup ./sync.sqlite ./snapshots
-python3 server/tools/keevo_backup.py verify ./snapshots/SNAPSHOT.sqlite --target-schema 2
+python3 server/tools/keevo_backup.py verify ./snapshots/SNAPSHOT.sqlite --target-schema 3
 python3 server/tools/keevo_backup.py retention ./snapshots --daily 7 --weekly 4 --monthly 12
 ```
 
@@ -32,20 +32,32 @@ verifica os snapshots mantidos antes de remover os expirados. Execute uma
 rotina de retenção por diretório a cada vez.
 
 `--target-schema 1` aceita apenas o schema 1. `--target-schema 2` aceita 2
-diretamente e identifica 1 como apto para atualização. A ferramenta verifica
+diretamente e identifica 1 como apto para atualização. `--target-schema 3`
+aceita a extensão CAS e identifica schemas anteriores como aptos para atualização. A ferramenta verifica
 estrutura, continuidade e referências do SQLite. Os testes de domínio do
 backend continuam necessários para verificar o conteúdo financeiro.
+
+### Snapshots com anexos
+
+Passe `--cas-root ./cas` ao comando `backup` quando o servidor tiver anexos.
+Os objetos são copiados incrementalmente para `./snapshots/objects`. Cada
+snapshot do schema 3 recebe um manifesto com hash e tamanho das referências
+confirmadas. `verify`, `rehearse` e `prepare-recovery` buscam os objetos em
+`objects` ao lado do snapshot. Para outra origem privada, passe
+`--cas-root DIRETORIO`. A retenção dos snapshots nunca remove os objetos CAS.
 
 ## Ensaio isolado e atualização
 
 ```sh
-python3 server/tools/keevo_backup.py rehearse ./snapshots/SNAPSHOT.sqlite --target-schema 2
-python3 server/tools/keevo_backup.py prepare-recovery ./snapshots/SNAPSHOT.sqlite ./isolado/candidato.sqlite --target-schema 2
+python3 server/tools/keevo_backup.py rehearse ./snapshots/SNAPSHOT.sqlite --target-schema 3
+python3 server/tools/keevo_backup.py prepare-recovery ./snapshots/SNAPSHOT.sqlite ./isolado/candidato.sqlite --target-schema 3
 ```
 
 `rehearse` cria uma cópia temporária privada, simula a recuperação e a remove
 ao terminar. `prepare-recovery` deixa uma cópia candidata somente em **um
-caminho novo**, para inspeção manual. As duas operações trocam a identidade do
+caminho novo**, para inspeção manual. Quando há anexos confirmados, o candidato recebe um CAS
+separado em `candidato.sqlite.objects`. Na ativação autorizada, configure
+`KEEVO_CAS_ROOT` para esse diretório. As duas operações trocam a identidade do
 conjunto, revogam todos os dispositivos e removem convites na cópia. Preservam
 lotes, registros, cursores e recibos. Nenhuma delas inicia a API ou sobrescreve
 um arquivo existente.

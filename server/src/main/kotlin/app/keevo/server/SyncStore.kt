@@ -1,6 +1,7 @@
 package app.keevo.server
 
 import app.keevo.core.sync.*
+import app.keevo.core.attachment.*
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import org.sqlite.SQLiteConfig
@@ -20,6 +21,8 @@ internal class PermissionDenied(val permissions: SyncPermissions) : RuntimeExcep
 internal class Conflicting(val keys: List<AggregateKey>) : RuntimeException()
 internal class OperationReused : RuntimeException()
 internal class CursorAhead : RuntimeException()
+internal class AttachmentMissing : RuntimeException()
+internal class AttachmentConflict : RuntimeException()
 internal data class Device(val id: String, val name: String, val active: Boolean, val permissions: SyncPermissions)
 
 /** One private dataset per deployment. Each request owns an SQLite transaction. */
@@ -35,7 +38,7 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
     init {
         datasetId = transaction { db ->
             val version = db.first("PRAGMA user_version") { it.getInt(1) }!!
-            require(version in 0..2) { "Unsupported server database schema" }
+            require(version in 0..3) { "Unsupported server database schema" }
             if (version == 0) {
                 schema.forEach { db.execute(it) }
                 db.execute("INSERT INTO dataset VALUES (1, ?)", UUID.randomUUID().toString())
@@ -47,6 +50,14 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
                     }
                     migration.execute("PRAGMA user_version = 2")
                 }
+            }
+            if (version < 3) {
+                db.execute("""CREATE TABLE IF NOT EXISTS attachment_refs (
+                    id TEXT PRIMARY KEY NOT NULL, expense_id TEXT NOT NULL, sha256 TEXT NOT NULL,
+                    name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL CHECK (size > 0),
+                    added_at TEXT NOT NULL, owner_id TEXT NOT NULL REFERENCES devices(id),
+                    cursor INTEGER UNIQUE, deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)))""")
+                db.execute("PRAGMA user_version = 3")
             }
             db.first("SELECT id FROM dataset WHERE singleton = 1") { it.getString(1) }!!
         }
@@ -88,6 +99,96 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
 
     fun permissions(dataset: String, token: String): SyncPermissions = transaction { db ->
         authorize(db, dataset, token).permissions
+    }
+
+    fun stageAttachment(dataset: String, token: String, value: Attachment, limit: Long): AttachmentStage = transaction { db ->
+        val device = attachmentAccess(db, dataset, token, DevicePermission.CREATE)
+        value.validate()
+        if (value.size > limit) throw AttachmentLimit()
+        requireLiveExpense(db, value.expenseId)
+        val existing = attachment(db, value.id)
+        if (existing != null) {
+            if (existing.file != value || existing.owner != device.id || existing.deleted) throw AttachmentConflict()
+            return@transaction AttachmentStage(existing.cursor != null)
+        }
+        if (db.first("SELECT count(*) FROM attachment_refs") { it.getInt(1) }!! >= 10_000) throw AttachmentLimit()
+        db.execute("""INSERT INTO attachment_refs (id, expense_id, sha256, name, mime, size, added_at, owner_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", value.id, value.expenseId, value.sha256, value.name, value.mime,
+            value.size, value.addedAt, device.id)
+        AttachmentStage(false)
+    }
+
+    fun pendingAttachment(dataset: String, token: String, id: String): Attachment = transaction { db ->
+        val row = authorizedUpload(db, dataset, token, id)
+        row.file
+    }
+
+    fun confirmAttachment(dataset: String, token: String, id: String, install: (Attachment) -> Unit): AttachmentStage = transaction { db ->
+        val row = authorizedUpload(db, dataset, token, id)
+        // Install and fsync the object before publishing the reference. A rollback can leave
+        // an orphan object, while no transaction can leave a reference to an incomplete file.
+        install(row.file)
+        if (row.cursor == null) db.execute("UPDATE attachment_refs SET cursor = ? WHERE id = ?", nextAttachmentCursor(db), id)
+        AttachmentStage(true)
+    }
+
+    fun listAttachments(dataset: String, token: String, after: Long): AttachmentPage = transaction { db ->
+        attachmentAccess(db, dataset, token, DevicePermission.READ)
+        require(after >= 0)
+        val head = db.first("SELECT coalesce(max(cursor), 0) FROM attachment_refs") { it.getLong(1) }!!
+        if (after > head) throw CursorAhead()
+        AttachmentPage(db.rows("SELECT * FROM attachment_refs WHERE cursor > ? ORDER BY cursor LIMIT ?",
+            after, ATTACHMENT_PAGE_SIZE, read = ::attachmentRow).map {
+            AttachmentChange(it.file, checkNotNull(it.cursor), if (it.deleted) 2 else 1)
+        })
+    }
+
+    fun readAttachment(dataset: String, token: String, id: String): Attachment = transaction { db ->
+        attachmentAccess(db, dataset, token, DevicePermission.READ)
+        val row = attachment(db, id)?.takeIf { it.cursor != null && !it.deleted } ?: throw AttachmentMissing()
+        requireLiveExpense(db, row.file.expenseId)
+        row.file
+    }
+
+    fun deleteAttachment(dataset: String, token: String, id: String, expected: Int): AttachmentStage = transaction { db ->
+        attachmentAccess(db, dataset, token, DevicePermission.DELETE)
+        require(expected == 1)
+        val row = attachment(db, id) ?: throw AttachmentMissing()
+        if (!row.deleted) {
+            val cursor = row.cursor?.let { nextAttachmentCursor(db) }
+            db.execute("UPDATE attachment_refs SET deleted = 1, cursor = ? WHERE id = ?", cursor, id)
+        }
+        AttachmentStage(row.cursor != null)
+    }
+
+    private data class AttachmentRow(val file: Attachment, val owner: String, val cursor: Long?, val deleted: Boolean)
+    private fun attachmentRow(row: ResultSet) = AttachmentRow(
+        Attachment(row.getString("id"), row.getString("expense_id"), row.getString("sha256"), row.getString("name"),
+            row.getString("mime"), row.getLong("size"), row.getString("added_at")),
+        row.getString("owner_id"), row.getLong("cursor").let { if (row.wasNull()) null else it }, row.getBoolean("deleted"))
+    private fun attachment(db: Connection, id: String): AttachmentRow? {
+        requireAttachmentId(id)
+        return db.first("SELECT * FROM attachment_refs WHERE id = ?", id, read = ::attachmentRow)
+    }
+    private fun nextAttachmentCursor(db: Connection): Long =
+        Math.addExact(db.first("SELECT coalesce(max(cursor), 0) FROM attachment_refs") { it.getLong(1) }!!, 1)
+
+    private fun attachmentAccess(db: Connection, dataset: String, token: String, permission: DevicePermission): Device {
+        val device = authorize(db, dataset, token)
+        if (permission !in device.permissions) throw PermissionDenied(device.permissions)
+        return device
+    }
+
+    private fun requireLiveExpense(db: Connection, id: String) {
+        if (db.first("SELECT 1 FROM aggregates WHERE kind = 'EXPENSE' AND id = ? AND payload IS NOT NULL", id) { it.getInt(1) } == null)
+            throw AttachmentMissing()
+    }
+
+    private fun authorizedUpload(db: Connection, dataset: String, token: String, id: String): AttachmentRow {
+        val device = attachmentAccess(db, dataset, token, DevicePermission.CREATE)
+        val row = attachment(db, id)?.takeIf { it.owner == device.id && !it.deleted } ?: throw AttachmentMissing()
+        requireLiveExpense(db, row.file.expenseId)
+        return row
     }
 
     fun pull(dataset: String, token: String, after: Long): PullResult = transaction { db ->

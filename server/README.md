@@ -22,6 +22,13 @@ backups, integrity checks, retention and isolated recovery rehearsals.
 See the [operator runbook](../docs/recuperacao-sync.md) for upgrade, rollback
 and client reconciliation after replacing a dataset.
 
+The attachment extension is optional. Set `KEEVO_CAS_ROOT` to a private
+absolute directory writable by the service. Optional `KEEVO_CAS_MAX_BYTES`
+and `KEEVO_CAS_MAX_OBJECT_BYTES` set the total and per-object limits. The default
+limits are 1 GiB and 20 MiB. Old financial clients still use the same v1 routes.
+The new binary upgrades SQLite to schema 3. See the
+[attachment protocol and storage contract](../docs/anexos-cas.md).
+
 ## Debian 13 deployment files
 
 `deploy/keevo.service` is a template for a preconfigured dedicated `keevo`

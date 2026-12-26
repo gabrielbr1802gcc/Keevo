@@ -29,7 +29,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun ExpenseEditor(ledger: Ledger, existing: Expense?, onClose: () -> Unit, onSave: (Expense, String) -> Unit, onDelete: (String) -> Unit, onPayment: (PaymentMethod) -> Unit = {}, onManage: (String) -> Unit = {}, initialKind: EntryKind? = null, saving: Boolean = false, saveMessage: String? = null, onMerchant: (Merchant, (Merchant) -> Unit) -> Unit = { merchant, selected -> selected(merchant) },
-    canSave: Boolean = true, canDelete: Boolean = true, canCreateRelated: Boolean = true) {
+    canSave: Boolean = true, canDelete: Boolean = true, canCreateRelated: Boolean = true, onAttachments: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val kind by rememberSaveable { mutableStateOf(existing?.let { kindOf(ledger, it) } ?: initialKind ?: EntryKind.HOME) }
@@ -150,6 +150,9 @@ import java.time.format.DateTimeFormatter
 
     }
     FullPage(if (existing == null) kind.title() else if (canSave) "Editar ${kind.title().lowercase()}" else kind.title(), ::close, actions = {
+        if (existing != null && onAttachments != null) IconButton(onClick = onAttachments, enabled = !saving) {
+            Icon(Icons.Rounded.AttachFile, "Anexos do lançamento")
+        }
         if (existing != null && canDelete) IconButton(enabled = !saving && !submitted, onClick = { delete = true }) { Icon(Icons.Rounded.DeleteOutline, "Excluir lançamento") }
         if (canSave) IconButton(enabled = !saving && !submitted, onClick = ::save) { Icon(Icons.Rounded.Check, "Salvar") }
     }) { padding ->

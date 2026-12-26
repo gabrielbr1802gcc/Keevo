@@ -1,0 +1,4 @@
+<paths>
+    <files-path name="attachment" path="attachment-objects/" />
+    <cache-path name="attachment_capture" path="attachment-capture/" />
+</paths>

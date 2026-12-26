@@ -1,6 +1,7 @@
 package app.keevo.server
 
 import app.keevo.core.sync.*
+import app.keevo.core.attachment.*
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
@@ -60,10 +61,10 @@ private fun serve(store: SyncStore) {
             port = (System.getenv("KEEVO_PORT") ?: "8443").toInt()
             enabledProtocols = listOf("TLSv1.3", "TLSv1.2")
         }
-    }) { syncApi(store) }.start(wait = true)
+    }) { syncApi(store, AttachmentService.configured()) }.start(wait = true)
 }
 
-internal fun Application.syncApi(store: SyncStore) {
+internal fun Application.syncApi(store: SyncStore, attachments: AttachmentService? = null) {
     val logger = log
     routing {
         route("/v1") {
@@ -74,6 +75,7 @@ internal fun Application.syncApi(store: SyncStore) {
                 }
             }
             route("/datasets/{dataset}") {
+                if (attachments != null) attachmentRoutes(store, attachments, logger)
                 get("/permissions") {
                     call.handle(logger) {
                         val token = call.token()
@@ -103,21 +105,21 @@ internal fun Application.syncApi(store: SyncStore) {
     }
 }
 
-private class TooLarge : RuntimeException()
-private class WrongType : RuntimeException()
-private fun ApplicationCall.token(): String = request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.substring(7) ?: throw Denied()
-private suspend inline fun <reified T> ApplicationCall.readJson(limit: Int): T {
+internal class TooLarge : RuntimeException()
+internal class WrongType : RuntimeException()
+internal fun ApplicationCall.token(): String = request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.substring(7) ?: throw Denied()
+internal suspend inline fun <reified T> ApplicationCall.readJson(limit: Int): T {
     if (!request.contentType().match(ContentType.Application.Json)) throw WrongType()
     if ((request.header(HttpHeaders.ContentLength)?.toLongOrNull() ?: 0) > limit) throw TooLarge()
     val bytes = receiveChannel().readRemaining(limit.toLong() + 1).readByteArray()
     if (bytes.size > limit) throw TooLarge()
     return syncJson.decodeFromString(bytes.decodeToString(throwOnInvalidSequence = true))
 }
-private suspend inline fun <reified T> ApplicationCall.answer(value: T, status: HttpStatusCode = HttpStatusCode.OK) {
+internal suspend inline fun <reified T> ApplicationCall.answer(value: T, status: HttpStatusCode = HttpStatusCode.OK) {
     response.headers.append(HttpHeaders.CacheControl, "no-store")
     respondText(syncJson.encodeToString(value), ContentType.Application.Json, status)
 }
-private suspend fun ApplicationCall.handle(logger: org.slf4j.Logger, block: suspend () -> Unit) {
+internal suspend fun ApplicationCall.handle(logger: org.slf4j.Logger, block: suspend () -> Unit) {
     try { block() }
     catch (_: Denied) { answer(SyncError("unauthorized"), HttpStatusCode.Unauthorized) }
     catch (e: PermissionDenied) {
@@ -127,6 +129,11 @@ private suspend fun ApplicationCall.handle(logger: org.slf4j.Logger, block: susp
     catch (e: Conflicting) { answer(ConflictResult(e.keys), HttpStatusCode.Conflict) }
     catch (_: OperationReused) { answer(SyncError("operation_id_reused"), HttpStatusCode.Conflict) }
     catch (_: CursorAhead) { answer(SyncError("cursor_ahead"), HttpStatusCode.Conflict) }
+    catch (_: AttachmentMissing) { answer(SyncError("attachment_unavailable"), HttpStatusCode.NotFound) }
+    catch (_: AttachmentConflict) { answer(SyncError("attachment_conflict"), HttpStatusCode.Conflict) }
+    catch (_: AttachmentLimit) { answer(SyncError("attachment_limit"), HttpStatusCode.PayloadTooLarge) }
+    catch (_: AttachmentBusy) { answer(SyncError("attachment_busy"), HttpStatusCode.TooManyRequests) }
+    catch (_: AttachmentTimeout) { answer(SyncError("attachment_timeout"), HttpStatusCode.RequestTimeout) }
     catch (_: TooLarge) { answer(SyncError("payload_too_large"), HttpStatusCode.PayloadTooLarge) }
     catch (_: WrongType) { answer(SyncError("unsupported_content_type"), HttpStatusCode.UnsupportedMediaType) }
     catch (_: SerializationException) { answer(SyncError("invalid_request"), HttpStatusCode.BadRequest) }

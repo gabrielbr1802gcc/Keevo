@@ -32,6 +32,7 @@ import java.time.format.DateTimeFormatter
     val state by vm.sync.collectAsStateWithLifecycle()
     val configured by vm.serverTrust.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val wifiDownloads by vm.wifiAttachmentDownloads.collectAsStateWithLifecycle()
     val diagnostic by vm.syncDiagnostic.collectAsStateWithLifecycle()
     val running by vm.syncRunning.collectAsStateWithLifecycle()
     val ledger by vm.ledger.collectAsStateWithLifecycle()
@@ -61,6 +62,7 @@ import java.time.format.DateTimeFormatter
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val paired = current != null
         SyncDiagnosticPanel(paired, diagnostic, running)
+        Toggle("Baixar anexos automaticamente no Wi-Fi", wifiDownloads, vm::setWifiAttachmentDownloads)
         OutlinedTextField(host, { next ->
             if (runCatching { SyncTransport.validateEndpoint(next).toString() }.getOrNull() != endpoint) {
                 caDer = null

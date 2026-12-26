@@ -66,6 +66,7 @@ import java.time.LocalDate
     var scopeMenu by remember { mutableStateOf(false) }
     var editor by rememberSaveable { mutableStateOf(false) }
     var editedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var attachmentExpense by rememberSaveable { mutableStateOf<String?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
     var previousTab by rememberSaveable { mutableStateOf("history") }
     var tab by rememberSaveable { mutableStateOf<String?>(if (openReminders) "reminders" else null) }
@@ -127,7 +128,8 @@ import java.time.LocalDate
     if (ledger != null && hub && canCreate) EntryHub(ledger.filters.space, { hub = false }, { kind -> selectedKind = kind; editedId = null; hub = false; editor = true }, { hub = false; editedReminderId = null; reminderEditor = true })
     if (ledger != null && reminderEditor) ReminderEditor(ledger, { reminderEditor = false }, { reminder -> vm.saveReminder(reminder) { reminderEditor = false; tab = "reminders" } }, existing = editedReminderId?.let { id -> ledger.reminders.find { it.id == id } }, onManageVehicles = { managementPage = "vehicles" }, saving = busy, saveMessage = message, canSave = if (editedReminderId == null) canCreate else canUpdate)
     if (ledger != null && csv != null) DrivvoImportScreen(ledger, csv!!, busy, vm::cancelCsv, vm::importCsv) { managementPage = "vehicles" }
-    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onManage = { managementPage = it }, initialKind = selectedKind, saving = busy, saveMessage = message, onMerchant = vm::saveMerchant, canSave = if (editedId == null) canCreate else canUpdate, canDelete = canDelete, canCreateRelated = canCreate)
+    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onManage = { managementPage = it }, initialKind = selectedKind, saving = busy, saveMessage = message, onMerchant = vm::saveMerchant, canSave = if (editedId == null) canCreate else canUpdate, canDelete = canDelete, canCreateRelated = canCreate, onAttachments = { attachmentExpense = editedId })
+    attachmentExpense?.let { id -> AttachmentScreen(vm, id, canCreate, canDelete) { attachmentExpense = null } }
     if (ledger != null && drivvoJson != null) DrivvoJsonImportScreen(ledger, drivvoJson!!, busy, vm::cancelDrivvoJson, vm::importDrivvoJson) { managementPage = "vehicles" }
     if (ledger != null && managementPage != null) Dialog(onDismissRequest = { managementPage = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json")) }, { csvPicker.launch(arrayOf("text/*", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, initialPage = managementPage!!, onExit = { managementPage = null })
