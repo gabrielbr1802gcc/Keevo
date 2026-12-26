@@ -127,6 +127,16 @@ candidato isolado teve mediana de 251,840 ms. Todas as rodadas preservaram
 os lançamentos, os centavos e as referências. O perfil, os comandos e os
 limites estão no [relatório do benchmark](benchmark-100k.md).
 
+### Auditoria local 06-performance
+
+O utilitário SQLite/CAS verifica a cópia temporária antes de publicar um
+objeto novo e verifica o destino quando reutiliza um objeto. No perfil de
+100.000 lançamentos com 80 MiB em originais sintéticos, a mediana de exportação
+caiu de 296,200 para 242,661 ms e a de preparação do candidato isolado caiu de
+423,805 para 314,166 ms. Os 13 testes Python passaram. O perfil menor, as
+verificações de integridade, o espaço necessário e a revisão por leitura de
+código do caminho Android offline estão no [relatório](benchmark-100k.md#auditoria-06-performance).
+
 ## Histórico — branch `dev/attachments-cas`
 
 Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas

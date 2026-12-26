@@ -184,6 +184,7 @@ def copy_objects(objects, source, destination):
         target = object_path(destination, digest)
         target.parent.mkdir(mode=0o700, exist_ok=True)
         require_private_directory(target.parent)
+        installed = False
         if not os.path.lexists(target):
             origin = object_path(source, digest)
             with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".keevo-object-") as temporary:
@@ -199,16 +200,16 @@ def copy_objects(objects, source, destination):
                 verify_object(Path(temporary.name), digest, size)
                 try:
                     os.link(temporary.name, target)
+                    installed = True  # The new name points to the file just verified.
                 except FileExistsError:
                     pass  # A simultaneous backup installed the same hash.
-        verify_object(target, digest, size)
+        if not installed:
+            verify_object(target, digest, size)
         sync_directory(target.parent)
     sync_directory(destination)
 
 
-def check_objects(snapshot, schema, cas_root, objects=None):
-    if objects is None:
-        objects = referenced_objects(snapshot, schema)
+def check_manifest(snapshot, schema, objects):
     manifest = snapshot.with_suffix(".manifest.json")
     if os.path.lexists(manifest):
         expected = {"format": "keevo-cas-manifest-1", "objects": objects}
@@ -221,6 +222,12 @@ def check_objects(snapshot, schema, cas_root, objects=None):
             raise MaintenanceError("The CAS manifest does not match the SQLite snapshot.")
     elif schema == 3 and SNAPSHOT.fullmatch(snapshot.name):
         raise MaintenanceError("The managed CAS snapshot is missing its manifest.")
+
+
+def check_objects(snapshot, schema, cas_root, objects=None):
+    if objects is None:
+        objects = referenced_objects(snapshot, schema)
+    check_manifest(snapshot, schema, objects)
     for digest, size in objects.items():
         verify_object(object_path(cas_root, digest), digest, size)
 
@@ -246,7 +253,8 @@ def publish(source, destination, *, target_schema=max(SCHEMAS), reconcile=False,
         if before.schema == 3 and backup_objects is not None:
             copy_objects(objects, cas_root, backup_objects)
         elif reconcile:
-            check_objects(source, before.schema, cas_root, objects)
+            # The isolated object copy below verifies the contents before publication.
+            check_manifest(source, before.schema, objects)
         elif before.schema == 3:
             raise MaintenanceError("A CAS snapshot requires an object backup directory.")
         if reconcile:

@@ -195,7 +195,27 @@ class BackupTest(unittest.TestCase):
         unusable = self.destination / "unusable.sqlite"
         with self.assertRaisesRegex(backup.MaintenanceError, "digest"):
             backup.publish(snapshot, unusable, cas_root=objects, reconcile=True)
-        self.assertFalse(unusable.exists())
+        self.assertEqual({objects, snapshot, snapshot.with_suffix(".manifest.json"), candidate,
+                          candidate.with_suffix(".sqlite.objects")}, set(self.destination.iterdir()))
+
+    def test_cas_copy_checks_racing_object_instead_of_replacing_it(self):
+        source, digest, content = self.cas_fixture()
+        objects = self.destination / "objects"
+        target = objects / digest[:2] / digest
+        snapshot = self.destination / "keevo-20250108T000000000000Z.sqlite"
+        corrupt = b"x" * len(content)
+
+        def install_corrupt_winner(_origin, path):
+            self.assertEqual(target, path)
+            target.write_bytes(corrupt)
+            raise FileExistsError
+
+        with patch.object(backup.os, "link", side_effect=install_corrupt_winner):
+            with self.assertRaisesRegex(backup.MaintenanceError, "digest"):
+                backup.publish(self.source, snapshot, cas_root=source, backup_objects=objects)
+        self.assertEqual(corrupt, target.read_bytes())
+        self.assertEqual([target], list(target.parent.iterdir()))
+        self.assertEqual([objects], list(self.destination.iterdir()))
 
     def test_retention_and_recovery_require_managed_manifest_even_without_attachments(self):
         self.fixture(schema=3)

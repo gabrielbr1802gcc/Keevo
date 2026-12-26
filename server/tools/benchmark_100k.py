@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Benchmark the local SQLite/CAS maintenance tools on disposable data."""
 
+import argparse
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -24,7 +25,7 @@ EXPENSES = 100_000
 SEED = 5252
 BATCH_SIZE = 1000
 REPETITIONS = 3
-ORIGINAL_BYTES = 256 * 1024
+DEFAULT_ORIGINAL_KIB = 256
 START = datetime(2020, 1, 1, tzinfo=timezone.utc)
 STAMP = START.isoformat()
 
@@ -82,14 +83,25 @@ def write_batch(db, cursor, changes):
     db.execute("INSERT INTO operations VALUES ('synthetic-device', ?, 'fixture', ?)", (operation, cursor))
 
 
-def create_fixture(source, cas):
+def create_fixture(source, cas, original_bytes):
     originals = []
     for index in range(4):
-        content = f"%PDF-1.4\n% Keevo synthetic object {index}\n".encode().ljust(ORIGINAL_BYTES, b" ")
-        digest = sha256(content).hexdigest()
+        header = f"%PDF-1.4\n% Keevo synthetic object {index}\n".encode()
+        checksum = sha256(header)
+        temporary = cas / "synthetic-object.tmp"
+        remaining = original_bytes - len(header)
+        padding = b" " * (64 * 1024)
+        with temporary.open("wb") as file:
+            file.write(header)
+            while remaining:
+                chunk = padding[:remaining]
+                file.write(chunk)
+                checksum.update(chunk)
+                remaining -= len(chunk)
+        digest = checksum.hexdigest()
         path = cas / digest[:2] / digest
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
+        path.parent.mkdir(exist_ok=True)
+        temporary.rename(path)
         originals.append(digest)
 
     random = Random(SEED)
@@ -116,7 +128,7 @@ def create_fixture(source, cas):
             db.execute("INSERT INTO attachment_refs VALUES (?, ?, ?, 'Synthetic.pdf', 'application/pdf', "
                        "?, ?, 'synthetic-device', ?, 0)",
                        (f"synthetic-ref-{index}", changes[0]["key"]["id"], originals[index % len(originals)],
-                        ORIGINAL_BYTES, STAMP, index + 1))
+                        original_bytes, STAMP, index + 1))
     return total
 
 
@@ -134,7 +146,7 @@ def verify_snapshot(snapshot, objects):
     return info
 
 
-def cycle(root, source, source_cas, expected_total, samples):
+def cycle(root, source, source_cas, expected_total, original_bytes, samples):
     snapshot = root / "keevo-20200101T000000000000Z.sqlite"
     objects = root / "objects"
     candidate = root / "candidate.sqlite"
@@ -148,7 +160,7 @@ def cycle(root, source, source_cas, expected_total, samples):
 
     if exported != expected or opened != expected or recovered != backup.Inspection(3, expected.cursor, 0):
         raise RuntimeError("Unexpected schema, cursor, or device count")
-    if sorted(queried.values()) != [ORIGINAL_BYTES] * 4:
+    if sorted(queried.values()) != [original_bytes] * 4:
         raise RuntimeError("Unexpected unique CAS object count or size")
     if backup.referenced_objects(candidate, recovered.schema) != queried:
         raise RuntimeError("Recovery changed CAS references")
@@ -161,7 +173,7 @@ def cycle(root, source, source_cas, expected_total, samples):
             rows = zip(origin.execute(query), copy.execute(query), strict=True)
             if any(original != restored for original, restored in rows):
                 raise RuntimeError("Recovery changed an aggregate or attachment reference")
-    return snapshot.stat().st_size
+    return snapshot.stat().st_size, candidate.stat().st_size
 
 
 def stop(signum, _frame):
@@ -169,22 +181,31 @@ def stop(signum, _frame):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--object-kib", type=int, default=DEFAULT_ORIGINAL_KIB,
+                        help="size of each of the four synthetic CAS objects in KiB (default: %(default)s)")
+    args = parser.parse_args()
+    original_bytes = args.object_kib * 1024
+    if not 0 < original_bytes <= backup.MAX_OBJECT_BYTES:
+        parser.error(f"--object-kib must be between 1 and {backup.MAX_OBJECT_BYTES // 1024}")
     signal.signal(signal.SIGTERM, stop)
     os.umask(0o077)
     with TemporaryDirectory(prefix="keevo-benchmark-100k-", dir="/tmp") as workspace:
         root = Path(workspace)
         source = root / "source.sqlite"
         cas = root / "source-cas"
-        total = create_fixture(source, cas)
+        cas.mkdir()
+        total = create_fixture(source, cas, original_bytes)
         samples = {}
         for repetition in range(REPETITIONS + 1):
             with TemporaryDirectory(dir=root) as scratch:
-                size = cycle(Path(scratch), source, cas, total, samples if repetition else {})
+                snapshot_size, candidate_size = cycle(
+                    Path(scratch), source, cas, total, original_bytes, samples if repetition else {})
 
         print(f"Python={sys.version.split()[0]} SQLite={sqlite3.sqlite_version} CPU={sorted(os.sched_getaffinity(0))}")
         print(f"seed={SEED} expenses={EXPENSES} total_cents={total} references={EXPENSES // BATCH_SIZE} "
-              f"unique_cas_objects=4 cas_bytes={4 * ORIGINAL_BYTES} source_bytes={source.stat().st_size} "
-              f"snapshot_bytes={size} repetitions={REPETITIONS} warmup=1")
+              f"unique_cas_objects=4 cas_bytes={4 * original_bytes} source_bytes={source.stat().st_size} "
+              f"snapshot_bytes={snapshot_size} candidate_bytes={candidate_size} repetitions={REPETITIONS} warmup=1")
         print("operation wall_min_ms wall_median_ms wall_max_ms cpu_median_ms")
         for name, readings in samples.items():
             wall, cpu = zip(*readings)
