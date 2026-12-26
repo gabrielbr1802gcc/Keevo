@@ -16,7 +16,7 @@ import java.io.File
 import java.time.Instant
 import java.util.UUID
 
-internal fun attachmentFiles(context: Context) = CasFiles(File(context.filesDir, "attachment-objects"))
+internal fun attachmentFiles(context: Context) = CasFiles(File(context.filesDir, "attachment-objects"), useHardLinks = false)
 internal fun wifiAttachments(context: Context): Boolean =
     context.getSharedPreferences("attachment_settings", Context.MODE_PRIVATE).getBoolean("wifi_download", false)
 

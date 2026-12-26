@@ -97,9 +97,12 @@ retains originals for recovery.
 
 Android streams original bytes in 64 KiB blocks. The manifest and financial
 JSON are materialized in memory. Before preview, allow space for the input
-ZIP and expanded unique originals alongside existing data. Export builds a
-private ZIP before copying it to the chosen document provider. An interrupted
-copy can leave an incomplete destination file, which the reader rejects.
+ZIP and expanded unique originals alongside existing data. On Android, new
+objects are copied to a temporary file in the destination CAS, verified and
+published atomically. The staged source stays available for retry during
+restoration. Allow space for a temporary copy of the current object. Export
+builds a private ZIP before copying it to the chosen document provider.
+An interrupted copy can leave an incomplete destination file, which the reader rejects.
 After a process restart, the first use of full backup clears abandoned
 private staging files.
 
@@ -157,9 +160,9 @@ stopped before testing because the sandbox denied the local build socket.
 A subsequent offline run in a loopback-only namespace passed 77 core,
 114 Android and 17 server tests, along with lint, the Dev build and the
 local server distribution build. The Android suite exercises Room opening
-and the restore path under Robolectric. Installation and restore on an
-Android device or emulator remain unverified for this archive branch. See
-the [checkpoint history](estado.md#validação-local-04-compatibility).
+and the restore path under Robolectric. See the
+[checkpoint history](estado.md#validação-local-04-compatibility) and the
+[CAS integration validation](integracao-cas.md#integration-validation).
 
 All 13 Python maintenance tests passed for this documentation update.
 The [reproducible 100,000-expense benchmark](benchmark-100k.md) includes the

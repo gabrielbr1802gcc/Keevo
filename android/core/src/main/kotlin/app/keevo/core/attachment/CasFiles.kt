@@ -24,7 +24,7 @@ class PreparedAttachment internal constructor(
 }
 
 /** The caller coordinates quota accounting and publication with its repository transaction. */
-class CasFiles(private val root: File) {
+class CasFiles(private val root: File, private val useHardLinks: Boolean = true) {
     fun objectFile(hash: String): File {
         requireAttachmentHash(hash)
         val shard = File(root, hash.take(2))
@@ -77,23 +77,57 @@ class CasFiles(private val root: File) {
             val parent = target.parentFile!!
             Files.createDirectories(parent.toPath())
             checkActive()
-            try { Files.createLink(target.toPath(), prepared.file.toPath()) }
-            catch (_: java.nio.file.FileAlreadyExistsException) { /* Parallel install of an immutable object. */ }
+            if (useHardLinks) {
+                try { Files.createLink(target.toPath(), prepared.file.toPath()) }
+                catch (_: java.nio.file.FileAlreadyExistsException) { /* Parallel install of an immutable object. */ }
+            } else {
+                copyAndPublish(prepared, target, checkActive)
+            }
         }
         if (!verifiedFile(target, prepared.sha256, prepared.size, checkActive)) {
             if (!repairLocalCopy) throw InvalidAttachment()
             if (!Files.isRegularFile(target.toPath(), NOFOLLOW_LINKS)) throw InvalidAttachment()
             checkActive()
-            val replacement = File(root, ".repair-${java.util.UUID.randomUUID()}").toPath()
-            Files.createLink(replacement, prepared.file.toPath())
-            try { Files.move(replacement, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
-            finally { Files.deleteIfExists(replacement) }
+            if (useHardLinks) {
+                val replacement = File(root, ".repair-${java.util.UUID.randomUUID()}").toPath()
+                Files.createLink(replacement, prepared.file.toPath())
+                try { Files.move(replacement, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
+                finally { Files.deleteIfExists(replacement) }
+            } else {
+                copyAndPublish(prepared, target, checkActive)
+            }
         }
         if (durable) {
             syncDirectory(target.parentFile!!)
             syncDirectory(root)
         }
         return target
+    }
+
+    private fun copyAndPublish(prepared: PreparedAttachment, target: File, checkActive: () -> Unit) {
+        // Android's app sandbox forbids hard links. Keep the reviewed source available for retries.
+        val staged = Files.createTempFile(target.parentFile!!.toPath(), ".publishing-", ".part").toFile()
+        try {
+            Files.newInputStream(prepared.file.toPath(), NOFOLLOW_LINKS).use { input ->
+                FileOutputStream(staged).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var remaining = prepared.size
+                    while (remaining > 0) {
+                        checkActive()
+                        val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                        if (count < 0) throw InvalidAttachment()
+                        output.write(buffer, 0, count)
+                        remaining -= count
+                    }
+                    if (input.read() != -1) throw InvalidAttachment()
+                    output.fd.sync()
+                }
+            }
+            if (!verifiedFile(staged, prepared.sha256, prepared.size, checkActive)) throw InvalidAttachment()
+            checkActive()
+            // A concurrent publication under the same digest also holds verified bytes.
+            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { Files.deleteIfExists(staged.toPath()) }
     }
 
     fun verified(hash: String, size: Long, checkActive: () -> Unit = {}): Boolean =

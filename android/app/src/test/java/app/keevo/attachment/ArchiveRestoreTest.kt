@@ -93,6 +93,10 @@ class ArchiveRestoreTest {
             assertNull(db.sync().session())
             assertTrue(store.load().expenses.isEmpty())
             assertEquals(incoming, store.restoreArchive(verified))
+            val installed = attachmentFiles(context).objectFile(attachment.sha256)
+            installed.writeBytes(byteArrayOf(0))
+            assertEquals(incoming, store.restoreArchive(verified))
+            assertEquals(listOf(attachment.sha256), installed.parentFile!!.list()!!.toList())
         }
         assertEquals(incoming, store.load())
         val row = db.attachments().get(attachment.id)!!

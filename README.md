@@ -16,6 +16,10 @@ Paired devices schedule sync when Keevo opens or a shared record changes, with b
 
 Room upgrades to schema 5 and preserves the financial data and pending sync changes. The JSON backup format remains at schema 4 and reads schemas 1–4. Device credentials, server trust settings, and diagnostic visibility stay outside financial backups. See the [server backup and recovery guide](docs/recuperacao-sync.md).
 
+## CAS integration development build
+
+The local `dev/cas-integration` branch keeps the RC.3 interface and adds attachments, full archive backup and Room 7. It uses the Keevo Dev app ID. See the [Android and backend upgrade guide](docs/integracao-cas.md).
+
 ## New in 0.3.3
 
 - Visual payment color picker, with optional advanced hexadecimal input.
@@ -111,6 +115,6 @@ Release signing is optional for contributors and uses private local configuratio
 
 ## Next
 
-CSV export, optional synchronization, installments, recurring bills, income, and attachments remain planned. Each financial event has one category and one payment method; maintenance can contain multiple internal procedures whose values sum to its single total. Fuel economy requires a consistent sequence with odometer readings; use the missed-refueling option when an entry is missing.
+CSV export, installments, recurring bills and income remain planned. Each financial event has one category and one payment method; maintenance can contain multiple internal procedures whose values sum to its single total. Fuel economy requires a consistent sequence with odometer readings; use the missed-refueling option when an entry is missing.
 
 [Architecture](docs/arquitetura.md) · [Roadmap](docs/etapas.md) · [Verification and limitations](docs/estado.md)

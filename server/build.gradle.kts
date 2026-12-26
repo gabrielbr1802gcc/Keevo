@@ -7,7 +7,10 @@ kotlin { jvmToolchain(17) }
 application { mainClass.set("app.keevo.server.MainKt") }
 distributions {
     main {
-        contents { from("tools/keevo_backup.py") { into("tools") } }
+        contents {
+            from("tools/keevo_backup.py") { into("tools") }
+            from(listOf("deploy/keevo.service", "deploy/server.env.example")) { into("deploy") }
+        }
     }
 }
 dependencies {

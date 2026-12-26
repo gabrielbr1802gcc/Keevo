@@ -6,8 +6,13 @@ local.properties
 *.jks
 *.keystore
 *.p12
+*.pfx
+*.pkcs12
 *.pem
 *.key
+*.crt
+*.cer
+*.der
 *.db
 *.db-*
 *.sqlite
@@ -19,8 +24,10 @@ local.properties
 /server/tls-password
 backups/
 exports/
+*.keevo.zip
 attachments/
 private/
+secrets/
 *.log
 
 # Build e ferramentas
@@ -40,3 +47,4 @@ private/
 # Referências privadas do proprietário; nunca versionar ou distribuir
 /References/
 /references/
+/refs/

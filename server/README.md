@@ -78,10 +78,10 @@ The device list includes rights after the device name. The Android sync engine
 needs `r` to track server revisions.
 
 Back up the SQLite database consistently before testing rollout. The new binary
-upgrades server schema 1 to 2 inside SQLite and preserves existing credentials,
-invites and data. The previous binary expects schema 1. Test rollback against a
-copy before deploying. Restoring a snapshot taken before the upgrade can also
-roll back accepted writes and requires client reconciliation.
+migrates SQLite schema 1 to 2 to 3 and preserves existing credentials, invitations
+and financial data. The RC.3 backend uses schema 2. Rehearse the upgrade and
+rollback on a copy. Restoring a snapshot after further accepted writes requires
+client reconciliation. See the [CAS integration upgrade guide](../docs/integracao-cas.md).
 
 ## Connect an Android device
 
