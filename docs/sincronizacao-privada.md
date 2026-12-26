@@ -16,6 +16,7 @@ com o core Kotlin, incluindo vínculos, centavos e totais dos procedimentos.
 | Operação v1 | Contrato |
 | --- | --- |
 | `POST /v1/pair` | Convite de uso único, criado no terminal administrativo e válido por dez minutos. Retorna UUID do conjunto, UUID do dispositivo e token aleatório individual. |
+| `GET /v1/datasets/{id}/permissions` | Retorna apenas as permissões da credencial ativa no conjunto. O campo JSON `permissions` contém as letras concedidas, ou `-`. |
 | `POST /v1/datasets/{id}/push` | Bearer individual, UUID da operação e mutações com chave, revisão esperada e valor. O lote é validado e confirmado integralmente. |
 | `GET /v1/datasets/{id}/pull?after=N` | Devolve o próximo lote atômico em ordem de commit, seu cursor e indicador de continuidade. `0` inicia a leitura. |
 
@@ -45,6 +46,45 @@ O backend aceita somente TLS 1.2/1.3 em endereço privado configurado. Credencia
 TLS ficam fora da árvore. Convites e tokens gerados por CSPRNG ficam representados
 por hashes no banco do servidor, e revogação é aplicada a cada transação. Não há
 logs de corpos, tokens ou dados financeiros. [Implantação systemd](../server/README.md)
+
+## Permissões por dispositivo
+
+O operador atribui `r` (ler), `c` (criar), `u` (alterar) e `d` (excluir)
+pelo CLI no servidor. Elas valem para todos os agregados compartilhados daquele
+dispositivo no conjunto. O operador pode limitar o próprio convite para aplicar a
+política desde o pareamento. A migração SQLite 1 → 2 conserva tokens, cursores,
+recibos e convites. Dispositivos e convites existentes começam com `rcud`.
+As mensagens originais de pareamento, push e pull continuam iguais.
+
+O servidor relê a credencial e os direitos na transação de cada operação. Um
+push precisa de todas as permissões exigidas pelo lote. A revisão de origem é
+conferida com a linha existente antes da gravação. Uma recusa por permissão
+retorna HTTP 403 com `permission_denied` e os direitos atuais no cabeçalho
+`Keevo-Permissions`. Credencial inválida ou revogada retorna HTTP 401. Um
+reenvio idêntico de uma operação já confirmada pode recuperar seu recibo enquanto
+a credencial estiver ativa, ainda que a permissão de escrita tenha mudado.
+Alterações de permissão e revogação serializam com os lotes. Uma resposta
+autorizada antes da revogação pode terminar de chegar ao cliente.
+
+O Android consulta os direitos por HTTPS e mantém a última resposta no Room 4,
+fora dos backups. Em servidor antigo que retorna 404/405 nessa consulta, usa a
+política legada quando ainda não há direitos registrados. Clientes antigos
+continuam pareando e sincronizando com os direitos padrão. Eles recebem as
+recusas do servidor quando limitados, com a interface de erro da versão antiga.
+
+O Android requer `r` para sincronizar, pois precisa baixar as revisões e
+confirmar os próprios lotes pelo cursor. Restringir leitura futura não apaga o
+histórico já baixado. A interface limita criação, salvamento, exclusão e os
+controles principais dos cadastros. Operações compostas, como vincular um novo
+estabelecimento ou acrescentar um lembrete, exigem todos os verbos envolvidos.
+Preferências locais e exportação seguem disponíveis.
+
+Uma recusa preserva o Ledger, a outbox e o lote preparado com o UUID original.
+O perfil fica pausado. A próxima sincronização consulta os direitos novamente e
+retoma após mudança das permissões relevantes. O operador também pode conferir
+as permissões sem autenticar como o aparelho. Enquanto o primeiro download de um
+conjunto estiver pendente, o app preserva o histórico atual e aguarda antes de
+aceitar novas alterações compartilhadas.
 
 ## Android
 
@@ -84,17 +124,31 @@ SAN e finalidade do certificado de servidor. O modo padrão usa as CAs de
 sistema. A CA privada é importada e confirmada no próprio Keevo e fica restrita
 à origem HTTPS do perfil. Consulte [confiança TLS privada](tls-ca-privada.md).
 
-O WorkManager agenda tentativas periódicas de 15 minutos e tentativas manuais.
-Android pode adiar a execução. A tentativa seleciona Wi-Fi, Ethernet ou VPN e
-usa a rede selecionada ao abrir a conexão. Ela não depende da restrição
-`CONNECTED` do WorkManager, que pode exigir internet validada mesmo com LAN útil.
-O app sem pareamento funciona localmente e não agenda sincronização.
+Após uma transação local com mudanças compartilhadas confirmadas, ou ao entrar
+em primeiro plano, o app solicita trabalho único com uma janela de quatro
+segundos. Eventos próximos usam o mesmo trabalho. Se ele já começou, admite-se
+um sucessor para cobrir alterações tardias. A aplicação de lotes remotos e
+mudanças de preferências locais ficam fora desse gatilho. O WorkManager mantém o
+periódico de 15 minutos e as tentativas manuais. Um mutex serializa as sessões
+de rede do periódico, do trabalho por evento e das ações de pareamento.
+
+As tentativas usam Wi-Fi, Ethernet ou VPN e o Android pode adiar sua execução.
+A restrição `CONNECTED` pode exigir internet validada mesmo com LAN útil. O
+app consulta o pareamento antes de agendar trabalho e antes de abrir conexões
+automáticas. Testar HTTPS e parear continuam sendo ações explícitas.
 [Implementação da restrição AndroidX](https://android.googlesource.com/platform/frameworks/support/+/634a5bba5824bd84205c3854c682a87b5aa31b71/work/work-runtime/src/main/java/androidx/work/impl/constraints/controllers/ContraintControllers.kt)
+
+Cada execução limita rodadas e usa um orçamento de 60 segundos entre requisições,
+com timeout individual de até 30 segundos. Travessias longas continuam com
+backoff. Pedidos acima do limite ainda não podem ser fragmentados
+automaticamente em lotes relacionais válidos.
 
 O sistema mantém a retenção de tombstones e recibos sem limpeza automática para
 permitir retomadas. Dimensionar disco e backups do serviço tendo o log em conta.
 O servidor é destinado a um conjunto privado e pequenos grupos de dispositivos.
 Ambientes com volumes grandes precisam de limites de retenção e bootstrap paginado.
+
+[Proposta de armazenamento e transferência de anexos](anexos-cas.md)
 
 ## Verificação inicial do desenvolvimento
 

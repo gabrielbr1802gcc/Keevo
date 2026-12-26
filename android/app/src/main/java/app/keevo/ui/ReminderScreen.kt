@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-@Composable fun ReminderScreen(ledger: Ledger, onNew: () -> Unit, update: ((Ledger) -> Ledger) -> Unit, onEdit: (Reminder) -> Unit = {}) {
+@Composable fun ReminderScreen(ledger: Ledger, onNew: () -> Unit, update: ((Ledger) -> Ledger) -> Unit, onEdit: (Reminder) -> Unit = {}, canCreate: Boolean = true, canUpdate: Boolean = true) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> update { it.copy(preferences = it.preferences.copy(notificationsEnabled = granted)) } }
     val vehicleIds = Automotive.effectiveFilters(ledger).vehicleIds
     val rows = ledger.reminders.filter { !it.completed && (ledger.filters.space == null || it.space == ledger.filters.space) && (it.space != Space.CAR || ledger.filters.space == null || it.vehicleId in vehicleIds) }.sortedWith(compareByDescending<Reminder> { Reminders.isDue(ledger, it) }.thenBy { it.dueDate ?: "9999" })
@@ -37,26 +37,26 @@ import java.time.format.DateTimeFormatter
         item { Heading("Para lembrar depois", "Sem pressa, sem preencher mais formulários.") }
         item { Toggle("Avisos no celular", ledger.preferences.notificationsEnabled, { enabled -> if (enabled && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else update { it.copy(preferences = it.preferences.copy(notificationsEnabled = enabled)) } }, "Uma conferência diária, sem horário exato. Cada vencimento avisa uma única vez.") }
         item { Text("Quilometragem usa o último hodômetro que você registrou. O Keevo não acompanha seus trajetos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { FilledTonalButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null); Text(" Novo lembrete") } }
+        item { FilledTonalButton(onClick = onNew, enabled = canCreate, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null); Text(" Novo lembrete") } }
         if (rows.isEmpty()) item { EmptyState("Tudo em dia", "Adicione um lembrete por data ou quilometragem.") }
         items(rows, key = { it.id }) { reminder ->
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Rounded.NotificationsNone, null, tint = if (Reminders.isDue(ledger, reminder)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary); Text(reminder.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); IconButton(onClick = { onEdit(reminder) }) { Icon(Icons.Rounded.Edit, "Editar lembrete") } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Rounded.NotificationsNone, null, tint = if (Reminders.isDue(ledger, reminder)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary); Text(reminder.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); IconButton(enabled = canUpdate, onClick = { onEdit(reminder) }) { Icon(Icons.Rounded.Edit, "Editar lembrete") } }
                 Text(ledger.vehicles.find { it.id == reminder.vehicleId }?.name ?: "Despesas", style = MaterialTheme.typography.bodySmall)
                 Text(listOfNotNull(reminder.dueDate?.let { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }, reminder.dueOdometer?.let { "$it ${reminder.distanceUnit.symbol}" }).joinToString(" · ") + if (Reminders.isDue(ledger, reminder)) " · Venceu" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 reminder.repeatDays?.let { Text("A cada $it dias", style = MaterialTheme.typography.bodySmall) }
                 Row {
-                    TextButton(onClick = { update { l -> l.copy(reminders = l.reminders.map { if (it.id != reminder.id) it else if (it.repeatDays != null) it.copy(dueDate = LocalDate.now().plusDays(it.repeatDays!!.toLong()).toString()) else it.copy(completed = true) }) } }) { Text(if (reminder.repeatDays != null) "Lembrar em ${reminder.repeatDays} dias" else "Concluir") }
-                    TextButton(onClick = { update { l -> l.copy(reminders = l.reminders.map { if (it.id == reminder.id) it.copy(completed = true) else it }) } }) { Text("Desativar") }
+                    TextButton(enabled = canUpdate, onClick = { update { l -> l.copy(reminders = l.reminders.map { if (it.id != reminder.id) it else if (it.repeatDays != null) it.copy(dueDate = LocalDate.now().plusDays(it.repeatDays!!.toLong()).toString()) else it.copy(completed = true) }) } }) { Text(if (reminder.repeatDays != null) "Lembrar em ${reminder.repeatDays} dias" else "Concluir") }
+                    TextButton(enabled = canUpdate, onClick = { update { l -> l.copy(reminders = l.reminders.map { if (it.id == reminder.id) it.copy(completed = true) else it }) } }) { Text("Desativar") }
                 }
             } }
         }
-        if (ledger.reminders.any { it.completed }) item { TextButton(onClick = { update { l -> l.copy(reminders = l.reminders.map { if (it.completed) it.copy(completed = false, dueDate = it.repeatDays?.let { days -> LocalDate.now().plusDays(days.toLong()).toString() } ?: it.dueDate) else it }) } }) { Text("Reativar todos os lembretes desativados") } }
+        if (ledger.reminders.any { it.completed }) item { TextButton(enabled = canUpdate, onClick = { update { l -> l.copy(reminders = l.reminders.map { if (it.completed) it.copy(completed = false, dueDate = it.repeatDays?.let { days -> LocalDate.now().plusDays(days.toLong()).toString() } ?: it.dueDate) else it }) } }) { Text("Reativar todos os lembretes desativados") } }
     }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable fun ReminderEditor(ledger: Ledger, onClose: () -> Unit, onSave: (Reminder) -> Unit, existing: Reminder? = null, onManageVehicles: () -> Unit = {}, saving: Boolean = false, saveMessage: String? = null) {
+@Composable fun ReminderEditor(ledger: Ledger, onClose: () -> Unit, onSave: (Reminder) -> Unit, existing: Reminder? = null, onManageVehicles: () -> Unit = {}, saving: Boolean = false, saveMessage: String? = null, canSave: Boolean = true) {
     val context = LocalContext.current
     var title by rememberSaveable { mutableStateOf(existing?.title ?: "") }
     var space by rememberSaveable { mutableStateOf(existing?.space ?: ledger.filters.space ?: Space.CAR) }
@@ -74,7 +74,7 @@ import java.time.format.DateTimeFormatter
     val initialDraft = rememberSaveable { ArrayList(draft) }
     fun close() { if (!submitted && !saving) { if (draft != initialDraft) discard = true else onClose() } }
     fun save() {
-        if (submitted || saving) return
+        if (!canSave || submitted || saving) return
         try {
             val reminder = Reminder(distanceUnit = existing?.distanceUnit ?: ledger.vehicles.find { it.id == vehicle }?.distanceUnit ?: DistanceUnit.KM, id = existing?.id ?: newId(), createdAt = existing?.createdAt ?: now(), title = title.trim(), space = space, vehicleId = vehicle.takeIf { space == Space.CAR }, dueDate = date.takeIf { it.isNotBlank() }, dueOdometer = km.replace(',', '.').takeIf { space == Space.CAR && it.isNotBlank() }, repeatDays = repeat.takeIf { it.isNotBlank() }?.toInt())
             Backups.validate(ledger.copy(reminders = ledger.reminders.filterNot { it.id == reminder.id } + reminder)); submitted = true; onSave(reminder)
@@ -91,7 +91,7 @@ import java.time.format.DateTimeFormatter
         }
 
     }
-    FullPage(if (existing == null) "Novo lembrete" else "Editar lembrete", ::close, actions = { IconButton(enabled = !submitted && !saving, onClick = ::save) { Icon(Icons.Rounded.Check, "Salvar") } }) { padding ->
+    FullPage(if (existing == null) "Novo lembrete" else "Editar lembrete", ::close, actions = { IconButton(enabled = canSave && !submitted && !saving, onClick = ::save) { Icon(Icons.Rounded.Check, "Salvar") } }) { padding ->
         Column(Modifier.padding(padding)) {
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp))
             Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

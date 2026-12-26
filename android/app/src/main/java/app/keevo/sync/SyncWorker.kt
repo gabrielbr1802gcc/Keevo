@@ -2,16 +2,18 @@ package app.keevo.sync
 
 import android.content.Context
 import androidx.work.*
+import app.keevo.core.sync.PairResult
 import app.keevo.data.KeevoDatabase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 
@@ -20,16 +22,13 @@ internal object PrivateSync {
     private val generation = MutableStateFlow(0L)
     val updates = generation.asStateFlow()
     private fun changed() { generation.update { it + 1 } }
-    private const val PERIODIC = "keevo-private-sync-periodic"
-    private const val IMMEDIATE = "keevo-private-sync-immediate"
-
     suspend fun pair(context: Context, trust: ServerTrust, invitation: String, deviceName: String, publish: Boolean) = runs.withLock {
         withDatabase(context) { db ->
             val journal = SyncJournal(db)
             check(journal.session() == null)
             val selected = trust.canonical()
             check(ServerTrustDraft(context).read() == selected) { "Teste esta configuração antes de parear." }
-            val pair = client(context, selected).pair(invitation.trim(), deviceName.trim())
+            val pair = client(context, selected).use { it.pair(invitation.trim(), deviceName.trim()) }
             require(UUID.fromString(pair.datasetId).toString() == pair.datasetId && UUID.fromString(pair.deviceId).toString() == pair.deviceId)
             require(pair.token.matches(Regex("[A-Za-z0-9_-]{43}")))
             val vault = SyncCredentials(context)
@@ -39,7 +38,7 @@ internal object PrivateSync {
             ServerTrustDraft(context).clear()
         }
         changed()
-        schedule(context)
+        requestAutomatic(context, periodic = true)
     }
     private fun client(context: Context, trust: ServerTrust): SyncTransport {
         val network = localSyncNetwork(context) ?: throw IOException("Sem rede local disponível.")
@@ -59,7 +58,7 @@ internal object PrivateSync {
         val candidate = trust.canonical()
         val paired = status(context) != null
         if (paired) checkNotNull(SyncCredentials(context).read()).withTrust(candidate)
-        client(context, candidate).probe()
+        client(context, candidate).use { it.probe() }
         if (!paired) ServerTrustDraft(context).save(candidate)
     }
 
@@ -67,40 +66,35 @@ internal object PrivateSync {
         withDatabase(context) { db ->
             val journal = SyncJournal(db)
             val vault = SyncCredentials(context)
-            journal.replaceTrust(checkNotNull(vault.read()), trust, { client(context, it).probe() }, vault::save)
+            journal.replaceTrust(checkNotNull(vault.read()), trust, { client(context, it).use { transport -> transport.probe() } }, vault::save)
         }
         changed()
-        enqueue(context)
+        SyncWorkSchedule.request(context, delay = 0)
     }
 
     suspend fun detach(context: Context) = runs.withLock {
         withDatabase(context) { SyncJournal(it).detach() }
         SyncCredentials(context).clear()
         ServerTrustDraft(context).clear()
-        val work = WorkManager.getInstance(context)
-        work.cancelUniqueWork(PERIODIC)
-        work.cancelUniqueWork(IMMEDIATE)
+        SyncWorkSchedule.cancel(context)
         changed()
     }
     suspend fun acceptServer(context: Context) = runs.withLock {
         withDatabase(context) { SyncJournal(it).acceptServer() }
         changed()
-        enqueue(context)
+        SyncWorkSchedule.request(context, delay = 0)
     }
-    fun schedule(context: Context) { ensurePeriodic(context); enqueue(context) }
-    fun ensurePeriodic(context: Context) {
-        // CONNECTED can require internet validation on Android, even when the LAN is usable.
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+
+    suspend fun requestAutomatic(context: Context, periodic: Boolean = false) = withContext(Dispatchers.IO) {
+        try { SyncWorkSchedule.request(context, periodic) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* Room already committed the outbox; periodic/foreground can retry scheduling. */ }
     }
+
     suspend fun retryTls(context: Context) = runs.withLock {
         withDatabase(context) { SyncJournal(it).retryTls() }
         changed()
-        enqueue(context)
-    }
-    fun enqueue(context: Context) {
-        val request = OneTimeWorkRequestBuilder<SyncWorker>().build()
-        WorkManager.getInstance(context).enqueueUniqueWork(IMMEDIATE, ExistingWorkPolicy.KEEP, request)
+        SyncWorkSchedule.request(context, delay = 0)
     }
 
     private suspend inline fun <T> withDatabase(context: Context, block: (KeevoDatabase) -> T): T {
@@ -116,7 +110,7 @@ internal object PrivateSync {
         withDatabase(context) { db ->
             val journal = SyncJournal(db)
             val session = journal.session() ?: return@withLock ListenableWorker.Result.success()
-            if (session.blocked != null) return@withLock ListenableWorker.Result.success()
+            if (session.blocked != null && session.blocked != "permissions") return@withLock ListenableWorker.Result.success()
             try {
                 val profile = SyncCredentials(context).read()
                 if (profile == null || profile.pairing.datasetId != session.datasetId || profile.pairing.deviceId != session.deviceId) {
@@ -124,24 +118,10 @@ internal object PrivateSync {
                     return@withLock ListenableWorker.Result.success()
                 }
                 val network = localSyncNetwork(context) ?: return@withLock ListenableWorker.Result.retry()
-                val client = SyncTransport(profile.trust(), network)
-                for (round in 1..32) {
-                    val state = journal.session() ?: break
-                    if (state.blocked != null) break
-                    // Recover any previously sent request before consuming remote state.
-                    if (state.acknowledged == null && (state.mode == PUBLISH || state.pending != null)) {
-                        val request = journal.prepare(state) ?: break
-                        journal.acknowledge(state, request, client.push(profile.pairing, request))
-                        continue
-                    }
-                    val page = client.pull(profile.pairing, state.cursor)
-                    if (!journal.applyPage(state, page)) break
-                    if (page.batches.isNotEmpty()) continue
-                    val request = journal.prepare(state) ?: break
-                    journal.acknowledge(state, request, client.push(profile.pairing, request))
+                val more = SyncTransport(profile.trust(), network).use {
+                    exchange(journal, session, profile.pairing, it)
                 }
-                val pending = journal.session()
-                if (pending?.acknowledged != null && pending.blocked == null) ListenableWorker.Result.retry() else ListenableWorker.Result.success()
+                if (more) ListenableWorker.Result.retry() else ListenableWorker.Result.success()
             } catch (e: CancellationException) { throw e }
             catch (e: SyncHttpFailure) {
                 when (e.status) {
@@ -164,6 +144,38 @@ internal object PrivateSync {
                 journal.block(session, "protocol"); ListenableWorker.Result.success()
             }
         }
+    }
+
+    /** True when the run used its time/page budget and still needs a continuation. */
+    internal suspend fun exchange(journal: SyncJournal, session: SyncSession, pairing: PairResult, client: SyncTransport): Boolean =
+        try { exchangePages(journal, session, pairing, client) }
+        catch (failure: SyncHttpFailure) {
+            if (failure.status != 403 || failure.code != "permission_denied") throw failure
+            journal.block(session, "permissions", granted = failure.permissions)
+            false
+        }
+
+    private suspend fun exchangePages(journal: SyncJournal, session: SyncSession, pairing: PairResult, client: SyncTransport): Boolean {
+        val started = System.nanoTime()
+        val refreshed = journal.refreshPermissions(session, client.permissions(pairing))
+        if (refreshed == null || refreshed.blocked != null) return false
+        repeat(32) {
+            if (System.nanoTime() - started >= 60_000_000_000L) return true
+            val state = journal.session()?.takeIf { it.blocked == null } ?: return false
+            // Recover a previously sent operation before consuming remote state.
+            if (state.acknowledged == null && (state.mode == PUBLISH || state.pending != null)) {
+                val request = journal.prepare(state) ?: return false
+                journal.acknowledge(state, request, client.push(pairing, request))
+            } else {
+                val page = client.pull(pairing, state.cursor)
+                if (!journal.applyPage(state, page)) return false
+                if (page.batches.isEmpty()) {
+                    val request = journal.prepare(state) ?: return false
+                    journal.acknowledge(state, request, client.push(pairing, request))
+                }
+            }
+        }
+        return true
     }
 }
 

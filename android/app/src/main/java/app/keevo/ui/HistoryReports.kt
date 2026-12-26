@@ -41,7 +41,7 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
         }
     }
 }
-@Composable fun HistoryScreen(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onSpace: (Space?) -> Unit, onManageVehicles: () -> Unit = {}, query: String = "") {
+@Composable fun HistoryScreen(ledger: Ledger, onEdit: (String) -> Unit, onAdd: (() -> Unit)?, onFilter: () -> Unit, onSpace: (Space?) -> Unit, onManageVehicles: () -> Unit = {}, query: String = "") {
     if (ledger.filters.space == Space.CAR) { AutomotiveHistory(ledger, onEdit, onAdd, onFilter, onManageVehicles, query); return }
     val filtered = remember(ledger, query) { HistorySearch.select(ledger, query) }
     val expenses = filtered.sortedWith(if (ledger.preferences.newestFirst) compareByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() } else compareBy { OffsetDateTime.parse(it.occurredAt).toInstant() })
@@ -51,7 +51,7 @@ private fun period(filters: Filters): String = if (filters.from.isEmpty() && fil
         item { SummaryCard(ledger, filtered) }
         if (ledger.filters.space == Space.CAR) item { FuelOverview(ledger) }
         item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Histórico", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold); TextButton(onClick = onFilter) { Icon(Icons.Rounded.FilterList, null, Modifier.size(18.dp)); Text(" Filtros") } } }
-        if (expenses.isEmpty()) item { EmptyState("Nenhum lançamento por aqui", "Adicione um gasto ou ajuste os filtros para começar.", onAdd) }
+        if (expenses.isEmpty()) item { EmptyState("Nenhum lançamento por aqui", if (onAdd == null) "Ajuste os filtros ou sincronize o histórico." else "Adicione um gasto ou ajuste os filtros para começar.", onAdd) }
         grouped.forEach { (date, rows) ->
             item(key = "day-$date") { Text(date.format(dayFormat), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)) }
             items(rows, key = { it.id }) { expense ->

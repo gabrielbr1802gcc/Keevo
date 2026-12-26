@@ -24,11 +24,22 @@ import java.sql.SQLException
 fun main(args: Array<String>) {
     val store = SyncStore(Path.of(setting("KEEVO_DB")))
     when (args.firstOrNull() ?: "serve") {
-        "invite" -> { require(args.size == 1); println(store.invite()) }
-        "devices" -> { require(args.size == 1); store.devices().forEach { println("${it.id}\t${if (it.active) "active" else "revoked"}\t${it.name}") } }
+        "invite" -> {
+            require(args.size in 1..2) { "Use invite [rcud|-]" }
+            println(store.invite(args.getOrNull(1)?.let(SyncPermissions::parse) ?: SyncPermissions.ALL))
+        }
+        "devices" -> {
+            require(args.size == 1)
+            store.devices().forEach { println("${it.id}\t${if (it.active) "active" else "revoked"}\t${it.name}\t${it.permissions.codes()}") }
+        }
+        "permissions" -> {
+            require(args.size in 2..3) { "Use permissions DEVICE_ID [rcud|-]" }
+            if (args.size == 3) require(store.setPermissions(args[1], SyncPermissions.parse(args[2]))) { "Device not active" }
+            println(checkNotNull(store.devicePermissions(args[1])) { "Device not found" }.codes())
+        }
         "revoke" -> { require(args.size == 2); require(store.revoke(args[1])) { "Device not active" } }
         "serve" -> serve(store)
-        else -> error("Use serve, invite, devices or revoke")
+        else -> error("Use serve, invite, devices, permissions or revoke")
     }
 }
 
@@ -63,6 +74,14 @@ internal fun Application.syncApi(store: SyncStore) {
                 }
             }
             route("/datasets/{dataset}") {
+                get("/permissions") {
+                    call.handle(logger) {
+                        val token = call.token()
+                        val dataset = call.parameters["dataset"].orEmpty()
+                        val permissions = withContext(Dispatchers.IO) { store.permissions(dataset, token) }
+                        call.answer(PermissionsResult(permissions.codes()))
+                    }
+                }
                 post("/push") {
                     call.handle(logger) {
                         val token = call.token()
@@ -101,6 +120,10 @@ private suspend inline fun <reified T> ApplicationCall.answer(value: T, status: 
 private suspend fun ApplicationCall.handle(logger: org.slf4j.Logger, block: suspend () -> Unit) {
     try { block() }
     catch (_: Denied) { answer(SyncError("unauthorized"), HttpStatusCode.Unauthorized) }
+    catch (e: PermissionDenied) {
+        response.headers.append(SYNC_PERMISSIONS_HEADER, e.permissions.codes())
+        answer(SyncError("permission_denied"), HttpStatusCode.Forbidden)
+    }
     catch (e: Conflicting) { answer(ConflictResult(e.keys), HttpStatusCode.Conflict) }
     catch (_: OperationReused) { answer(SyncError("operation_id_reused"), HttpStatusCode.Conflict) }
     catch (_: CursorAhead) { answer(SyncError("cursor_ahead"), HttpStatusCode.Conflict) }

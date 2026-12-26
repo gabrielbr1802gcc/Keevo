@@ -14,8 +14,14 @@ internal data class SyncSession(
     val cursor: Long = 0,
     val pending: String? = null,
     val acknowledged: Long? = null,
-    val blocked: String? = null
-)
+    val blocked: String? = null,
+    val permissionsMask: Int? = null
+) {
+    fun editPermissions(): SyncPermissions {
+        val granted = permissionsMask?.let(::SyncPermissions) ?: SyncPermissions.ALL
+        return if (mode == JOIN || DevicePermission.READ !in granted) SyncPermissions.NONE else granted
+    }
+}
 
 @Entity(tableName = "sync_remote", primaryKeys = ["kind", "aggregateId"])
 internal data class RemoteAggregate(val kind: String, val aggregateId: String, val revision: Long, val payload: String?) {
@@ -53,5 +59,11 @@ internal object SyncMigration : Migration(2, 3) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS `sync_remote` (`kind` TEXT NOT NULL, `aggregateId` TEXT NOT NULL, `revision` INTEGER NOT NULL, `payload` TEXT, PRIMARY KEY(`kind`, `aggregateId`))""")
         db.execSQL("CREATE TABLE IF NOT EXISTS `sync_pending_chunks` (`position` INTEGER NOT NULL, `bytes` BLOB NOT NULL, PRIMARY KEY(`position`))")
         db.execSQL("""CREATE TABLE IF NOT EXISTS `sync_outbox` (`kind` TEXT NOT NULL, `aggregateId` TEXT NOT NULL, PRIMARY KEY(`kind`, `aggregateId`))""")
+    }
+}
+
+internal object SyncPermissionsMigration : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sync_session ADD COLUMN `permissionsMask` INTEGER")
     }
 }

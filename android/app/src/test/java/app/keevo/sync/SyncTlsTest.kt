@@ -97,14 +97,9 @@ class SyncTlsTest {
     }
 
     private fun withServer(keystore: Path, redirect: String? = null, block: (String, AtomicInteger, MockWebServer) -> Unit) {
-        val context = SSLContext.getInstance("TLS").apply {
-            val keys = KeyStore.getInstance("PKCS12").apply { Files.newInputStream(keystore).use { load(it, TlsFixtures.password.toCharArray()) } }
-            val km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, TlsFixtures.password.toCharArray()) }
-            init(km.keyManagers, null, null)
-        }
         val received = AtomicInteger()
         MockWebServer().use { server ->
-            server.useHttps(context.socketFactory, false)
+            server.useHttps(TlsFixtures.serverContext(keystore).socketFactory, false)
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     check(request.handshake?.tlsVersion?.javaName in listOf("TLSv1.2", "TLSv1.3"))
@@ -134,6 +129,15 @@ internal object TlsFixtures {
     val second by lazy { family("ca-two", full = false) }
     val expiredCaDer by lazy { authority("ca-expired", expired = true).second }
     val nonSigningCaDer by lazy { authority("ca-without-signing", usage = "cRLSign").second }
+    fun serverContext(keystore: Path): SSLContext {
+        val keys = KeyStore.getInstance("PKCS12").apply {
+            Files.newInputStream(keystore).use { load(it, password.toCharArray()) }
+        }
+        val manager = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keys, password.toCharArray())
+        }
+        return SSLContext.getInstance("TLS").apply { init(manager.keyManagers, null, null) }
+    }
     private fun run(vararg arguments: String) {
         val command = Path.of(System.getProperty("java.home"), "bin", "keytool").toString()
         val process = ProcessBuilder(listOf(command) + arguments).redirectErrorStream(true).start()

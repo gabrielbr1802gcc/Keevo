@@ -15,8 +15,11 @@ import org.junit.rules.TemporaryFolder
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.sql.DriverManager
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class SyncStoreTest {
     @get:Rule val folder = TemporaryFolder()
@@ -107,5 +110,128 @@ class SyncStoreTest {
         val pulled = client.get("$route/pull?after=0") { bearerAuth(device.token) }
         assertEquals(1L, syncJson.decodeFromString<PullResult>(pulled.bodyAsText()).cursor)
         assertEquals("no-store", pulled.headers[HttpHeaders.CacheControl])
+    }
+
+    @Test fun `v1 database keeps existing tokens invites idempotency and revisions on upgrade`() {
+        val path = folder.root.toPath().resolve("test.sqlite")
+        val original = store()
+        val device = original.device("Existing device")
+        val invite = original.invite()
+        val initial = bootstrap(seed())
+        val result = original.push(original.datasetId, device.token, initial)
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use {
+                it.execute("ALTER TABLE devices DROP COLUMN permissions")
+                it.execute("ALTER TABLE invitations DROP COLUMN permissions")
+                it.execute("PRAGMA user_version = 1")
+            }
+        }
+        val migrated = store()
+        assertEquals(original.datasetId, migrated.datasetId)
+        assertEquals(result, migrated.push(migrated.datasetId, device.token, initial))
+        assertEquals(1L, migrated.pull(migrated.datasetId, device.token, 0).cursor)
+        assertEquals(SyncPermissions.ALL, migrated.permissions(migrated.datasetId, device.token))
+        val fromOldInvite = migrated.pair(PairRequest(invite, "Invited before migration"))
+        assertEquals(SyncPermissions.ALL, migrated.devicePermissions(fromOldInvite.deviceId))
+    }
+
+    @Test fun `operator limits verbs per device and mixed batches are atomic`() {
+        val server = store()
+        val writer = server.device("Writer")
+        val ledger = seed()
+        server.push(server.datasetId, writer.token, bootstrap(ledger))
+        val scoped = server.pair(PairRequest(server.invite(SyncPermissions.parse("rc")), "Limited"))
+        fun push(request: PushRequest) = store().push(server.datasetId, scoped.token, request)
+        val (key, value) = expense(ledger)
+        val added = ledger.expenses.single().copy(id = "expense-created")
+        val new = expense(ledger.copy(expenses = listOf(added)))
+        val mixed = operation(Mutation(new.key, null, new.value), Mutation(key, 1, value))
+        assertThrows(PermissionDenied::class.java) { push(mixed) }
+        assertThrows(PermissionDenied::class.java) { push(operation(Mutation(key, 1, null))) }
+        assertThrows(Conflicting::class.java) { push(operation(Mutation(key, null, value))) }
+        assertTrue(server.pull(server.datasetId, writer.token, 1).batches.isEmpty())
+        val create = operation(Mutation(new.key, null, new.value))
+        assertEquals(2L, push(create).cursor)
+        assertTrue(server.setPermissions(scoped.deviceId, SyncPermissions.parse("u")))
+        assertEquals(SyncPermissions.parse("u"), store().devicePermissions(scoped.deviceId))
+        assertThrows(PermissionDenied::class.java) { server.pull(server.datasetId, scoped.token, 0) }
+        assertEquals(2L, push(create).cursor) // Only the exact receipt, with no new write.
+        assertThrows(PermissionDenied::class.java) { push(operation(Mutation(new.key, 1, null))) }
+        assertEquals(3L, push(operation(Mutation(new.key, 1, new.value))).cursor)
+        assertTrue(server.setPermissions(scoped.deviceId, SyncPermissions.parse("rd")))
+        assertThrows(PermissionDenied::class.java) { push(operation(Mutation(new.key, 2, new.value))) }
+        assertEquals(4L, push(operation(Mutation(new.key, 2, null))).cursor)
+        assertEquals(SyncPermissions.ALL, server.devicePermissions(writer.deviceId))
+        assertTrue(server.revoke(scoped.deviceId))
+        assertFalse(store().setPermissions(scoped.deviceId, SyncPermissions.ALL))
+        assertThrows(Denied::class.java) { push(create) }
+        assertThrows(Denied::class.java) { store().permissions(server.datasetId, scoped.token) }
+    }
+
+    @Test fun `permissions endpoint exposes only own grants and distinguishes forbidden from revoked`() = testApplication {
+        val server = store()
+        val device = server.pair(PairRequest(server.invite(SyncPermissions.NONE), "Restricted"))
+        application { syncApi(server) }
+        val path = "/v1/datasets/${server.datasetId}"
+        val grants = client.get("$path/permissions") { bearerAuth(device.token) }
+        assertEquals(HttpStatusCode.OK, grants.status)
+        assertEquals(PermissionsResult("-"), syncJson.decodeFromString<PermissionsResult>(grants.bodyAsText()))
+        assertEquals("no-store", grants.headers[HttpHeaders.CacheControl])
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/v1/datasets/other-dataset/permissions") { bearerAuth(device.token) }.status)
+        val pull = client.get("$path/pull?after=0") { bearerAuth(device.token) }
+        assertEquals(HttpStatusCode.Forbidden, pull.status)
+        assertEquals("-", pull.headers[SYNC_PERMISSIONS_HEADER])
+        assertEquals(SyncError("permission_denied"), syncJson.decodeFromString<SyncError>(pull.bodyAsText()))
+        val push = client.post("$path/push") {
+            bearerAuth(device.token); contentType(ContentType.Application.Json)
+            setBody(syncJson.encodeToString(bootstrap(seed())))
+        }
+        assertEquals(HttpStatusCode.Forbidden, push.status)
+        assertEquals("-", push.headers[SYNC_PERMISSIONS_HEADER])
+        assertTrue(server.revoke(device.deviceId))
+        assertEquals(HttpStatusCode.Unauthorized, client.get("$path/permissions") { bearerAuth(device.token) }.status)
+    }
+
+    @Test fun `aggregate and mutation count limits reject without advancing the cursor`() {
+        val server = store()
+        val device = server.device("Synthetic limits")
+        val data = seed()
+        server.push(server.datasetId, device.token, bootstrap(data))
+        val oversized = expense(data.copy(expenses = data.expenses.map { it.copy(note = "x".repeat(SYNC_MAX_AGGREGATE_BYTES)) }))
+        assertThrows(IllegalArgumentException::class.java) {
+            server.push(server.datasetId, device.token, operation(Mutation(oversized.key, 1, oversized.value)))
+        }
+        val bulk = (1..SYNC_MAX_MUTATIONS + 1).map { Mutation(AggregateKey(AggregateKind.EXPENSE, "synthetic-$it"), null, null) }
+        assertThrows(IllegalArgumentException::class.java) { server.push(server.datasetId, device.token, operation(*bulk.toTypedArray())) }
+        assertTrue(server.pull(server.datasetId, device.token, 1).batches.isEmpty())
+    }
+
+    @Test fun `revocation racing a push serializes with its write and denies later requests`() {
+        val server = store()
+        val operatorDevice = server.device("Synthetic observer")
+        val writer = server.device("Synthetic writer")
+        val ledger = seed()
+        server.push(server.datasetId, operatorDevice.token, bootstrap(ledger))
+        assertEquals(1L, server.pull(server.datasetId, writer.token, 0).cursor)
+        val (key, value) = expense(ledger)
+        val change = operation(Mutation(key, 1, value))
+        val ready = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val push = executor.submit<Boolean> {
+                check(ready.await(10, TimeUnit.SECONDS))
+                try { server.push(server.datasetId, writer.token, change); true }
+                catch (_: Denied) { false }
+            }
+            val revoke = executor.submit<Boolean> {
+                ready.countDown()
+                server.revoke(writer.deviceId)
+            }
+            assertTrue(revoke.get(10, TimeUnit.SECONDS))
+            val accepted = push.get(10, TimeUnit.SECONDS)
+            assertEquals(if (accepted) 2L else 1L, server.pull(server.datasetId, operatorDevice.token, 1).cursor)
+            assertThrows(Denied::class.java) { server.push(server.datasetId, writer.token, change) }
+            assertThrows(Denied::class.java) { server.pull(server.datasetId, writer.token, 1) }
+        } finally { executor.shutdownNow() }
     }
 }

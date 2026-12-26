@@ -34,13 +34,13 @@ import app.keevo.sync.*
     RemoteAggregate::class,
     OutboxKey::class,
     PendingChunk::class
-], version = 3, exportSchema = true)
+], version = 4, exportSchema = true)
 abstract class KeevoDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
     internal abstract fun sync(): SyncDao
     companion object {
         fun builder(context: android.content.Context, name: String = "keevo.db") =
-            Room.databaseBuilder(context, KeevoDatabase::class.java, name).addMigrations(NormalizationMigration(), SyncMigration).addCallback(object : Callback() {
+            Room.databaseBuilder(context, KeevoDatabase::class.java, name).addMigrations(NormalizationMigration(), SyncMigration, SyncPermissionsMigration).addCallback(object : Callback() {
                 override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                     Schema2Sql.installChecks(db)
                     db.execSQL("INSERT INTO storage_slots(id) VALUES (?)", arrayOf(ACTIVE_SLOT))

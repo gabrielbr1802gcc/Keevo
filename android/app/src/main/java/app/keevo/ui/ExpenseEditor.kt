@@ -28,7 +28,8 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable fun ExpenseEditor(ledger: Ledger, existing: Expense?, onClose: () -> Unit, onSave: (Expense, String) -> Unit, onDelete: (String) -> Unit, onPayment: (PaymentMethod) -> Unit = {}, onManage: (String) -> Unit = {}, initialKind: EntryKind? = null, saving: Boolean = false, saveMessage: String? = null, onMerchant: (Merchant, (Merchant) -> Unit) -> Unit = { merchant, selected -> selected(merchant) }) {
+@Composable fun ExpenseEditor(ledger: Ledger, existing: Expense?, onClose: () -> Unit, onSave: (Expense, String) -> Unit, onDelete: (String) -> Unit, onPayment: (PaymentMethod) -> Unit = {}, onManage: (String) -> Unit = {}, initialKind: EntryKind? = null, saving: Boolean = false, saveMessage: String? = null, onMerchant: (Merchant, (Merchant) -> Unit) -> Unit = { merchant, selected -> selected(merchant) },
+    canSave: Boolean = true, canDelete: Boolean = true, canCreateRelated: Boolean = true) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val kind by rememberSaveable { mutableStateOf(existing?.let { kindOf(ledger, it) } ?: initialKind ?: EntryKind.HOME) }
@@ -112,7 +113,7 @@ import java.time.format.DateTimeFormatter
     var discard by remember { mutableStateOf(false) }
     fun close() { if (!saving && !submitted) { if (draft != initialDraft) discard = true else onClose() } }
     fun save() {
-        if (saving || submitted) return
+        if (!canSave || saving || submitted) return
         try {
             require(categoryId.isNotEmpty()) { "Cadastre uma categoria nos ajustes." }
             require(space != Space.CAR || vehicleId.isNotEmpty()) { "Cadastre um veículo em Configurações → Veículos." }
@@ -148,11 +149,13 @@ import java.time.format.DateTimeFormatter
         }
 
     }
-    FullPage(if (existing == null) kind.title() else "Editar ${kind.title().lowercase()}", ::close, actions = {
-        if (existing != null) IconButton(enabled = !saving && !submitted, onClick = { delete = true }) { Icon(Icons.Rounded.DeleteOutline, "Excluir lançamento") }
-        IconButton(enabled = !saving && !submitted, onClick = ::save) { Icon(Icons.Rounded.Check, "Salvar") }
+    FullPage(if (existing == null) kind.title() else if (canSave) "Editar ${kind.title().lowercase()}" else kind.title(), ::close, actions = {
+        if (existing != null && canDelete) IconButton(enabled = !saving && !submitted, onClick = { delete = true }) { Icon(Icons.Rounded.DeleteOutline, "Excluir lançamento") }
+        if (canSave) IconButton(enabled = !saving && !submitted, onClick = ::save) { Icon(Icons.Rounded.Check, "Salvar") }
     }) { padding ->
         Column(Modifier.padding(padding)) {
+            if (!canSave) Text("Salvamento indisponível pelas permissões deste aparelho.",
+                Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
             position.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp).semantics { contentDescription = "Erro: $error" })
             Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(if (kind == EntryKind.FUEL) 10.dp else 12.dp)) {
@@ -216,16 +219,16 @@ import java.time.format.DateTimeFormatter
                     if (space == Space.CAR && kind != EntryKind.FUEL) OutlinedTextField(odometer, { odometer = it.take(16) }, label = { Text("Hodômetro (${vehicles.find { it.id == vehicleId }?.distanceUnit?.symbol ?: "km"}, opcional)") }, modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus.getValue("odometer")).bringIntoViewRequester(bringers.getValue("odometer")), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (kind == EntryKind.FUEL) Toggle("Não registrei o abastecimento anterior", missed, { missed = it }, "Reinicia o cálculo para não distorcer a média.")
                     OutlinedTextField(note, { note = it.take(2000) }, label = { Text("Observações (opcional)") }, modifier = Modifier.fillMaxWidth(), minLines = if (kind == EntryKind.OTHER) 1 else 2, maxLines = 5)
-                    if (kind != EntryKind.OTHER) TextButton(onClick = { paymentDialog = true }) { Text("Cadastrar pagamento") }
+                    if (canSave && canCreateRelated && kind != EntryKind.OTHER) TextButton(onClick = { paymentDialog = true }) { Text("Cadastrar pagamento") }
                 }
                 Spacer(Modifier.height(12.dp))
             }
         }
     }
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Descartar alterações?") }, confirmButton = { TextButton(onClick = onClose) { Text("Descartar") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Continuar editando") } })
-    if (delete && existing != null) AlertDialog(onDismissRequest = { delete = false }, title = { Text("Excluir lançamento?") }, text = { Text("Ele será removido do histórico e dos relatórios.") }, confirmButton = { TextButton(onClick = { onDelete(existing.id) }) { Text("Excluir") } }, dismissButton = { TextButton(onClick = { delete = false }) { Text("Cancelar") } })
-    if (stationPicker) MerchantPicker(ledger, kind == EntryKind.FUEL, saving, { stationPicker = false }, { selected -> merchantEdited = true; merchantId = selected.id; merchant = selected.name; place = selected.address; if (!positionEdited) { latitude = selected.latitude; longitude = selected.longitude }; stationPicker = false }, { candidate, selected -> onMerchant(candidate.copy(sectors = candidate.sectors + kind), selected) }, saveMessage = saveMessage, sector = kind)
-    if (paymentDialog) PaymentEditor(null, { paymentDialog = false }) { paymentId = it.id; onPayment(it); paymentDialog = false }
+    if (delete && existing != null && canDelete) AlertDialog(onDismissRequest = { delete = false }, title = { Text("Excluir lançamento?") }, text = { Text("Ele será removido do histórico e dos relatórios.") }, confirmButton = { TextButton(onClick = { onDelete(existing.id) }) { Text("Excluir") } }, dismissButton = { TextButton(onClick = { delete = false }) { Text("Cancelar") } })
+    if (stationPicker) MerchantPicker(ledger, kind == EntryKind.FUEL, saving, { stationPicker = false }, { selected -> merchantEdited = true; merchantId = selected.id; merchant = selected.name; place = selected.address; if (!positionEdited) { latitude = selected.latitude; longitude = selected.longitude }; stationPicker = false }, { candidate, selected -> onMerchant(candidate.copy(sectors = candidate.sectors + kind), selected) }, saveMessage = saveMessage, sector = kind, canCreate = canSave && canCreateRelated)
+    if (paymentDialog && canSave && canCreateRelated) PaymentEditor(null, { paymentDialog = false }) { paymentId = it.id; onPayment(it); paymentDialog = false }
     if (vehiclePicker) AlertDialog(onDismissRequest = { vehiclePicker = false }, title = { Text("Veículo") }, text = { Column { vehicles.forEach { vehicle -> TextButton(onClick = { vehicleId = vehicle.id; vehiclePicker = false }) { Text(vehicle.name) } } } }, confirmButton = { TextButton(onClick = { vehiclePicker = false; onManage("vehicles") }) { Text("Gerenciar veículos") } })
 }
 

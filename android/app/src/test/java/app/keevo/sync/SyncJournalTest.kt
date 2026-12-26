@@ -6,6 +6,10 @@ import app.keevo.core.*
 import app.keevo.core.sync.*
 import app.keevo.data.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
@@ -13,6 +17,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -120,9 +127,150 @@ class SyncJournalTest {
         }
         val migrated = db(name)
         assertEquals(sample, LedgerStore(context, migrated).load())
-        assertEquals(3, migrated.openHelper.readableDatabase.version)
+        assertEquals(4, migrated.openHelper.readableDatabase.version)
         assertNull(migrated.sync().session())
         assertTrue(migrated.sync().dirty().isEmpty())
+    }
+
+    @Test fun `Room 3 upgrades with pending bytes local values and cursor intact`() = runBlocking {
+        val name = "sync-journal-test.db"
+        val previous = db(name)
+        val ledger = LedgerStore(context, previous)
+        val journal = SyncJournal(previous)
+        val original = ledger.update { it.withExpense(845) }
+        journal.start(pairing, publish = true)
+        val pending = journal.prepare(journal.session()!!)!!
+        val session = journal.session()!!
+        previous.close()
+        SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.beginTransaction()
+            try {
+                raw.execSQL("ALTER TABLE sync_session RENAME TO sync_session_upgrade_fixture")
+                raw.execSQL("""CREATE TABLE sync_session (id INTEGER NOT NULL PRIMARY KEY, datasetId TEXT NOT NULL,
+                    deviceId TEXT NOT NULL, mode TEXT NOT NULL, cursor INTEGER NOT NULL, pending TEXT, acknowledged INTEGER, blocked TEXT)""")
+                raw.execSQL("""INSERT INTO sync_session SELECT id, datasetId, deviceId, mode, cursor, pending,
+                    acknowledged, blocked FROM sync_session_upgrade_fixture""")
+                raw.execSQL("DROP TABLE sync_session_upgrade_fixture")
+                val setup = JSONObject(File("schemas/app.keevo.data.KeevoDatabase/3.json").readText())
+                    .getJSONObject("database").getJSONArray("setupQueries")
+                for (i in 0 until setup.length()) raw.execSQL(setup.getString(i))
+                raw.version = 3
+                raw.setTransactionSuccessful()
+            } finally { raw.endTransaction() }
+        }
+        val upgraded = db(name)
+        val upgradedJournal = SyncJournal(upgraded)
+        assertEquals(original, LedgerStore(context, upgraded).load())
+        assertEquals(session, upgradedJournal.session())
+        assertEquals(pending, upgradedJournal.prepare(session))
+        assertEquals(4, upgraded.openHelper.readableDatabase.version)
+    }
+
+    @Test fun `shared commit schedules once and deleted record does not mark shifted records as updates`() = runBlocking {
+        val database = db()
+        var scheduled = 0
+        val journal = SyncJournal(database)
+        val store = LedgerStore(context, database, onSharedWrite = {
+            assertTrue(database.sync().dirty().isNotEmpty())
+            scheduled++
+        })
+        val initial = store.update {
+            val first = it.withExpense(700)
+            first.copy(expenses = first.expenses + first.expenses.single().copy(id = "synthetic-neighbor"))
+        }
+        journal.start(pairing, publish = true)
+        val seed = journal.prepare(journal.session()!!)!!
+        journal.acknowledge(journal.session()!!, seed, PushResult(1))
+        journal.applyPage(journal.session()!!, seed.page(1))
+        journal.refreshPermissions(journal.session()!!, SyncPermissions.parse("rd"))
+        assertTrue(runCatching { store.update { it.withExpense(800) } }.isFailure)
+        assertEquals(initial, store.load())
+        store.update { it.copy(preferences = it.preferences.copy(hideAmounts = true)) }
+        assertEquals(0, scheduled)
+        store.update { it.copy(expenses = it.expenses.drop(1)) }
+        assertEquals(1, scheduled)
+        val delete = journal.prepare(journal.session()!!)!!.mutations.single()
+        assertEquals(initial.expenses.first().id, delete.key.id)
+        assertEquals(DevicePermission.DELETE, delete.requiredPermission())
+    }
+
+    @Test fun `permission denial preserves exact pending work and grant resumes it after reopening`() = runBlocking {
+        val database = db()
+        val ledger = LedgerStore(context, database)
+        val local = ledger.update { it.withExpense(678) }
+        val journal = SyncJournal(database)
+        journal.start(pairing, publish = true)
+        val pending = journal.prepare(journal.session()!!)!!
+        val tls = TlsFixtures.first
+        MockWebServer().use { server ->
+            server.useHttps(TlsFixtures.serverContext(tls.valid).socketFactory, false)
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            val trust = ServerTrust("https://localhost:${server.port}", tls.ca().encoded)
+            server.enqueue(MockResponse().setResponseCode(404)) // Original v1 server fallback.
+            server.enqueue(MockResponse().setResponseCode(403).addHeader(SYNC_PERMISSIONS_HEADER, "r")
+                .setBody(syncJson.encodeToString(SyncError("permission_denied"))))
+            SyncTransport(trust).use { assertFalse(PrivateSync.exchange(journal, journal.session()!!, pairing, it)) }
+            assertEquals("permissions", journal.session()!!.blocked)
+            assertEquals(SyncPermissions.parse("r").mask, journal.session()!!.permissionsMask)
+            assertEquals(local, ledger.load())
+            assertEquals(pending.operationId, journal.session()!!.pending)
+            assertTrue(database.sync().pendingChunks().isNotEmpty())
+            database.close()
+            val reopened = db()
+            val next = SyncJournal(reopened)
+            assertEquals(local, LedgerStore(context, reopened).load())
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(PermissionsResult("r"))))
+            SyncTransport(trust).use { assertFalse(PrivateSync.exchange(next, next.session()!!, pairing, it)) }
+            assertEquals(3, server.requestCount)
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(PermissionsResult("rc"))))
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(PushResult(1))))
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(pending.page(1))))
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(PullResult(1, emptyList(), false))))
+            SyncTransport(trust).use { assertFalse(PrivateSync.exchange(next, next.session()!!, pairing, it)) }
+            val posts = List(7) { checkNotNull(server.takeRequest(1, TimeUnit.SECONDS)) }.filter { it.method == "POST" }
+            assertEquals(listOf(pending, pending), posts.map { syncJson.decodeFromString<PushRequest>(it.body.readUtf8()) })
+            assertNull(next.session()!!.pending)
+            assertEquals(local, LedgerStore(context, reopened).load())
+        }
+    }
+
+    @Test fun `transport losses retry the same push and resume pull without another push`() = runBlocking {
+        val database = db()
+        val ledger = LedgerStore(context, database)
+        val local = ledger.update { it.withExpense(929) }
+        val journal = SyncJournal(database)
+        journal.start(pairing, publish = true)
+        val pending = journal.prepare(journal.session()!!)!!
+        val tls = TlsFixtures.first
+        MockWebServer().use { server ->
+            server.useHttps(TlsFixtures.serverContext(tls.valid).socketFactory, false)
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            val trust = ServerTrust("https://localhost:${server.port}", tls.ca().encoded)
+            fun grant() = server.enqueue(MockResponse().setBody(syncJson.encodeToString(PermissionsResult("rcud"))))
+            suspend fun exchange() = SyncTransport(trust).use { PrivateSync.exchange(journal, journal.session()!!, pairing, it) }
+            grant()
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            assertTrue(runCatching { exchange() }.exceptionOrNull() is IOException)
+            assertEquals(pending.operationId, journal.session()!!.pending)
+            assertNull(journal.session()!!.acknowledged)
+            grant()
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(PushResult(1))))
+            val page = syncJson.encodeToString(pending.page(1))
+            server.enqueue(MockResponse().setBody(page).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
+            assertTrue(runCatching { exchange() }.exceptionOrNull() is IOException)
+            assertEquals(1L, journal.session()!!.acknowledged)
+            assertEquals(0L, journal.session()!!.cursor)
+            assertEquals(local, ledger.load())
+            grant()
+            server.enqueue(MockResponse().setBody(page))
+            server.enqueue(MockResponse().setBody(syncJson.encodeToString(PullResult(1, emptyList(), false))))
+            assertFalse(exchange())
+            val requests = List(8) { checkNotNull(server.takeRequest(1, TimeUnit.SECONDS)) }
+            assertEquals(listOf(pending, pending), requests.filter { it.method == "POST" }
+                .map { syncJson.decodeFromString<PushRequest>(it.body.readUtf8()) })
+            assertEquals(1L, journal.session()!!.cursor)
+            assertEquals(local, ledger.load())
+        }
     }
 
     @Test fun `an outbox payload larger than one cursor window is persisted in limited rows`() = runBlocking {

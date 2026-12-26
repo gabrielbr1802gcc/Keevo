@@ -16,10 +16,11 @@ import java.util.Base64
 import java.util.UUID
 
 internal class Denied : RuntimeException()
+internal class PermissionDenied(val permissions: SyncPermissions) : RuntimeException()
 internal class Conflicting(val keys: List<AggregateKey>) : RuntimeException()
 internal class OperationReused : RuntimeException()
 internal class CursorAhead : RuntimeException()
-internal data class Device(val id: String, val name: String, val active: Boolean)
+internal data class Device(val id: String, val name: String, val active: Boolean, val permissions: SyncPermissions)
 
 /** One private dataset per deployment. Each request owns an SQLite transaction. */
 internal class SyncStore(private val path: Path, private val clock: Clock = Clock.systemUTC()) {
@@ -34,21 +35,28 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
     init {
         datasetId = transaction { db ->
             val version = db.first("PRAGMA user_version") { it.getInt(1) }!!
-            require(version in 0..1) { "Unsupported server database schema" }
+            require(version in 0..2) { "Unsupported server database schema" }
             if (version == 0) {
                 schema.forEach { db.execute(it) }
                 db.execute("INSERT INTO dataset VALUES (1, ?)", UUID.randomUUID().toString())
-                db.execute("PRAGMA user_version = 1")
+            }
+            if (version < 2) {
+                db.createStatement().use { migration ->
+                    for (table in listOf("devices", "invitations")) {
+                        migration.execute("ALTER TABLE $table ADD COLUMN permissions INTEGER NOT NULL DEFAULT 15 CHECK (permissions BETWEEN 0 AND 15)")
+                    }
+                    migration.execute("PRAGMA user_version = 2")
+                }
             }
             db.first("SELECT id FROM dataset WHERE singleton = 1") { it.getString(1) }!!
         }
     }
 
-    fun invite(): String = transaction { db ->
+    fun invite(permissions: SyncPermissions = SyncPermissions.ALL): String = transaction { db ->
         val secret = secret()
         val time = clock.instant().epochSecond
         db.execute("DELETE FROM invitations WHERE expires_at <= ?", time)
-        db.execute("INSERT INTO invitations VALUES (?, ?)", digest(secret), time + 600)
+        db.execute("INSERT INTO invitations (digest, expires_at, permissions) VALUES (?, ?, ?)", digest(secret), time + 600, permissions.mask)
         secret
     }
     fun pair(request: PairRequest): PairResult {
@@ -56,21 +64,35 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
         val name = request.deviceName.trim()
         require(name.length in 1..60 && name.none(Char::isISOControl))
         return transaction { db ->
-            val consumed = db.execute("DELETE FROM invitations WHERE digest = ? AND expires_at > ?", digest(request.invitation), clock.instant().epochSecond)
-            if (consumed != 1) throw Denied()
+            val permissions = db.first("DELETE FROM invitations WHERE digest = ? AND expires_at > ? RETURNING permissions",
+                digest(request.invitation), clock.instant().epochSecond) { it.getInt(1) } ?: throw Denied()
             val deviceId = UUID.randomUUID().toString()
             val token = secret()
-            db.execute("INSERT INTO devices VALUES (?, ?, ?, 1)", deviceId, name, digest(token))
+            db.execute("INSERT INTO devices (id, name, token_digest, active, permissions) VALUES (?, ?, ?, 1, ?)",
+                deviceId, name, digest(token), permissions)
             PairResult(datasetId, deviceId, token)
         }
     }
     fun devices(): List<Device> = transaction { db ->
-        db.rows("SELECT id, name, active FROM devices ORDER BY id") { Device(it.getString(1), it.getString(2), it.getBoolean(3)) }
+        db.rows("SELECT id, name, active, permissions FROM devices ORDER BY id", read = ::device)
     }
     fun revoke(id: String): Boolean = transaction { db -> db.execute("UPDATE devices SET active = 0 WHERE id = ? AND active = 1", id) == 1 }
 
+    fun devicePermissions(id: String): SyncPermissions? = transaction { db ->
+        db.first("SELECT permissions FROM devices WHERE id = ?", id) { SyncPermissions(it.getInt(1)) }
+    }
+
+    fun setPermissions(id: String, permissions: SyncPermissions): Boolean = transaction { db ->
+        db.execute("UPDATE devices SET permissions = ? WHERE id = ? AND active = 1", permissions.mask, id) == 1
+    }
+
+    fun permissions(dataset: String, token: String): SyncPermissions = transaction { db ->
+        authorize(db, dataset, token).permissions
+    }
+
     fun pull(dataset: String, token: String, after: Long): PullResult = transaction { db ->
-        authorize(db, dataset, token)
+        val permissions = authorize(db, dataset, token).permissions
+        if (DevicePermission.READ !in permissions) throw PermissionDenied(permissions)
         require(after >= 0)
         val head = db.first("SELECT COALESCE(MAX(cursor), 0) FROM change_batches") { it.getLong(1) }!!
         if (after > head) throw CursorAhead()
@@ -87,13 +109,15 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
         val mutations = request.mutations
         require(mutations.size in 1..SYNC_MAX_MUTATIONS && mutations.map { it.key }.toSet().size == mutations.size)
         val fingerprint = digest(syncJson.encodeToString(request))
-        val replay = db.first("SELECT digest, cursor FROM operations WHERE device_id = ? AND operation_id = ?", device, request.operationId) {
+        val replay = db.first("SELECT digest, cursor FROM operations WHERE device_id = ? AND operation_id = ?", device.id, request.operationId) {
             it.getString(1) to it.getLong(2)
         }
         if (replay != null) {
             if (replay.first != fingerprint) throw OperationReused()
             return@transaction PushResult(replay.second)
         }
+        // The intent check is cheap, and prevents an unauthorized verb from probing revisions.
+        if (mutations.any { it.requiredPermission() !in device.permissions }) throw PermissionDenied(device.permissions)
         mutations.forEach { mutation ->
             require(mutation.key.id.isNotBlank() && mutation.key.id.length <= 1500)
             require((mutation.baseRevision ?: 1) > 0)
@@ -109,18 +133,25 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
         val candidate = current.values.mapNotNull { row -> row.value?.let { row.key to it } }.toMap().toMutableMap()
         for (mutation in mutations) {
             val value = mutation.value
+            val existing = current[mutation.key]
+            val required = when {
+                value == null -> DevicePermission.DELETE
+                existing == null -> DevicePermission.CREATE
+                else -> DevicePermission.UPDATE
+            }
+            if (required !in device.permissions) throw PermissionDenied(device.permissions)
             if (value == null) {
                 require(candidate.remove(mutation.key) != null)
             } else {
                 // IDs cannot be reused after a deletion, even with its known revision.
-                require(current[mutation.key]?.let { it.value != null } != false)
+                require(existing?.let { it.value != null } != false)
                 candidate[mutation.key] = value
             }
         }
         SharedLedger.assemble(candidate)
         val changes = mutations.map { VersionedAggregate(it.key, Math.addExact(it.baseRevision ?: 0, 1), it.value) }
         val cursor = Math.addExact(db.first("SELECT COALESCE(MAX(cursor), 0) FROM change_batches") { it.getLong(1) }!!, 1)
-        val batch = syncJson.encodeToString(ChangeBatch(cursor, changes, device, request.operationId))
+        val batch = syncJson.encodeToString(ChangeBatch(cursor, changes, device.id, request.operationId))
         require(batch.toByteArray().size <= SYNC_MAX_BYTES)
         changes.forEach {
             db.execute("""INSERT INTO aggregates VALUES (?, ?, ?, ?)
@@ -128,14 +159,16 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
                 it.key.kind.name, it.key.id, it.revision, it.value?.let { value -> syncJson.encodeToString(value) })
         }
         db.execute("INSERT INTO change_batches VALUES (?, ?)", cursor, batch)
-        db.execute("INSERT INTO operations VALUES (?, ?, ?, ?)", device, request.operationId, fingerprint, cursor)
+        db.execute("INSERT INTO operations VALUES (?, ?, ?, ?)", device.id, request.operationId, fingerprint, cursor)
         PushResult(cursor)
     }
 
-    private fun authorize(db: Connection, dataset: String, token: String): String {
+    private fun authorize(db: Connection, dataset: String, token: String): Device {
         if (dataset != datasetId || !secretPattern.matches(token)) throw Denied()
-        return db.first("SELECT id FROM devices WHERE token_digest = ? AND active = 1", digest(token)) { it.getString(1) } ?: throw Denied()
+        return db.first("SELECT id, name, active, permissions FROM devices WHERE token_digest = ? AND active = 1",
+            digest(token), read = ::device) ?: throw Denied()
     }
+    private fun device(row: ResultSet) = Device(row.getString(1), row.getString(2), row.getBoolean(3), SyncPermissions(row.getInt(4)))
     private fun secret() = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
     private fun digest(value: String) = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
     private fun <T> transaction(block: (Connection) -> T): T = config.createConnection("jdbc:sqlite:${path.toAbsolutePath()}").use { db ->

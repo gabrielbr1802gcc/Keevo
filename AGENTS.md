@@ -4,15 +4,16 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
-Etapa atual: pré-release 0.4.0-rc.1 baseada em `dev/private-sync`. Manter o app
+Etapa atual: sincronização por eventos e permissões por dispositivo na branch
+`dev/sync-events-permissions`, derivada da pré-release 0.4.0-rc.1. Manter o app
 offline por padrão, os IDs e centavos do core e a leitura de backups lógicos 1–4.
-Room 3 acrescenta o estado transacional de sincronização. Usar HTTPS com validação
-de cadeia e nome, segredos externos e testes sintéticos.
+Room 4 acrescenta a última política de permissões à sessão existente. Usar HTTPS
+com validação de cadeia e nome, segredos externos e testes sintéticos.
 
-Preservar a v0.3.3 estável e publicar a pré-release em uma branch de release após
-testes, auditoria do histórico e do APK e instalação sobre a v0.3.3 com dados
-sintéticos. Manter `app.keevo` e o certificado original. Keevo Dev continua
-isolado em `app.keevo.dev`. Não alterar o servidor do usuário nesta entrega.
+Preservar as releases existentes, `app.keevo` e a variante `app.keevo.dev`.
+Limitar o trabalho à branch de desenvolvimento e a testes locais com dados
+sintéticos. Alterações na produção, publicação e merge na main ficam fora
+desta etapa. Para anexos, registrar somente a proposta de arquitetura.
 
 O app Android e a distribuição instalável já existem. Consulte docs/estado.md para verificações e limitações reais. A exportação CSV permanece futura. A sincronização desta branch continua em validação para implantação privada. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
 

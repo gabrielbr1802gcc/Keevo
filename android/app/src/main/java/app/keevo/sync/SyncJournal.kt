@@ -12,12 +12,27 @@ internal const val JOIN = "join"
 internal const val ACTIVE = "active"
 
 /** Called by LedgerStore inside its transaction. Only shared entities enter the outbox. */
-internal suspend fun SyncDao.markLocalChanges(previous: Ledger, next: Ledger) {
-    val session = session() ?: return
-    if (session.mode == JOIN) return
+internal suspend fun SyncDao.markLocalChanges(previous: Ledger, next: Ledger): Boolean {
+    val session = session() ?: return false
+    if (previous.copy(preferences = next.preferences, filters = next.filters, presets = next.presets) == next) return false
     val before = SharedLedger.project(previous)
     val after = SharedLedger.project(next)
-    mark((before.keys + after.keys).filter { before[it] != after[it] }.map { OutboxKey(it.kind.name, it.id) })
+    // Reindexing neighbors after deletion or editing does not mutate those aggregates.
+    val changed = (before.keys + after.keys).filter { before[it]?.body != after[it]?.body }
+    if (changed.isEmpty()) return false
+    val granted = session.editPermissions()
+    require(changed.all {
+        when {
+            it !in after -> DevicePermission.DELETE
+            it !in before -> DevicePermission.CREATE
+            else -> DevicePermission.UPDATE
+        } in granted
+    }) {
+        if (session.mode == JOIN) "Aguarde a primeira sincronização antes de alterar dados compartilhados."
+        else "As permissões deste aparelho não permitem salvar todas as alterações. Consulte o operador do servidor."
+    }
+    mark(changed.map { OutboxKey(it.kind.name, it.id) })
+    return true
 }
 
 internal class SyncJournal(private val db: KeevoDatabase) {
@@ -57,6 +72,18 @@ internal class SyncJournal(private val db: KeevoDatabase) {
         val state = checkNotNull(dao.session())
         if (state.blocked == "tls") dao.save(state.copy(blocked = null))
     }
+
+    suspend fun refreshPermissions(expected: SyncSession, granted: SyncPermissions?): SyncSession? = db.withTransaction {
+        val state = current(expected) ?: return@withTransaction null
+        if (granted == null) return@withTransaction state
+        val blocked = when {
+            state.blocked != null && state.blocked != "permissions" -> state.blocked
+            DevicePermission.READ !in granted -> "permissions"
+            state.permissionsMask != granted.mask -> null
+            else -> state.blocked
+        }
+        state.copy(permissionsMask = granted.mask, blocked = blocked).also { if (it != state) dao.save(it) }
+    }
     private suspend fun reset() { dao.clearOutbox(); dao.clearRemote(); dao.clearPendingChunks() }
 
     suspend fun prepare(expected: SyncSession): PushRequest? = db.withTransaction {
@@ -77,11 +104,15 @@ internal class SyncJournal(private val db: KeevoDatabase) {
         for (entry in outbox) {
             val old = remote[entry.key]
             val value = desired[entry.key]
-            if (old?.value() == value) clean += entry
+            if (old?.value()?.body == value?.body) clean += entry
             else changes += Mutation(entry.key, old?.revision, value)
         }
         dao.clear(clean)
         if (changes.isEmpty()) return@withTransaction null
+        if (changes.any { it.requiredPermission() !in state.editPermissions() }) {
+            dao.save(state.copy(blocked = "permissions"))
+            return@withTransaction null
+        }
         val request = PushRequest(UUID.randomUUID().toString(), changes, requireEmpty = state.mode == PUBLISH)
         val payload = syncJson.encodeToString(request).encodeToByteArray()
         if (changes.size > SYNC_MAX_MUTATIONS || payload.size > SYNC_MAX_BYTES || changes.any { change ->
@@ -106,10 +137,11 @@ internal class SyncJournal(private val db: KeevoDatabase) {
         dao.save(state.copy(acknowledged = result.cursor))
     }
 
-    suspend fun block(expected: SyncSession, reason: String, rejected: Boolean = false) = db.withTransaction {
+    suspend fun block(expected: SyncSession, reason: String, rejected: Boolean = false, granted: SyncPermissions? = null) = db.withTransaction {
         val state = current(expected) ?: return@withTransaction
         if (rejected) dao.clearPendingChunks()
-        dao.save(state.copy(blocked = reason, pending = if (rejected) null else state.pending))
+        dao.save(state.copy(blocked = reason, pending = if (rejected) null else state.pending,
+            permissionsMask = granted?.mask ?: state.permissionsMask))
     }
 
     suspend fun applyPage(expected: SyncSession, page: PullResult): Boolean = db.withTransaction {
@@ -136,13 +168,14 @@ internal class SyncJournal(private val db: KeevoDatabase) {
             require(encoded?.encodeToByteArray()?.size?.let { it <= SYNC_MAX_AGGREGATE_BYTES } != false)
             val pending = dirty[change.key]
             val previousLocal = active[change.key]
-            val localDiverged = pending != null && previousLocal != remote[change.key]?.value()
-            if (state.mode != JOIN && !own && localDiverged && previousLocal != change.value) {
+            val matches = previousLocal?.body == change.value?.body
+            val localDiverged = pending != null && previousLocal?.body != remote[change.key]?.value()?.body
+            if (state.mode != JOIN && !own && localDiverged && !matches) {
                 dao.save(state.copy(blocked = "conflict"))
                 return@withTransaction false
             }
-            if (pending != null && (previousLocal == change.value || (!own && !localDiverged))) clean += pending
-            if (state.mode != JOIN && !(own && pending != null && previousLocal != change.value)) {
+            if (pending != null && (matches || (!own && !localDiverged))) clean += pending
+            if (state.mode != JOIN && !(own && pending != null && !matches)) {
                 change.value?.let { active[change.key] = it } ?: active.remove(change.key)
             }
             remote[change.key] = RemoteAggregate(change.key.kind.name, change.key.id, change.revision, encoded)

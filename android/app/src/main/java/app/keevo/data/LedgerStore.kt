@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import app.keevo.core.*
 import app.keevo.sync.markLocalChanges
+import app.keevo.sync.PrivateSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -16,7 +17,8 @@ internal enum class StorageCheckpoint { RECOVERY_COPIED, ACTIVE_WRITTEN }
 class LedgerStore internal constructor(
     private val context: Context,
     private val db: KeevoDatabase,
-    private val checkpoint: (StorageCheckpoint) -> Unit = {}
+    private val checkpoint: (StorageCheckpoint) -> Unit = {},
+    private val onSharedWrite: suspend () -> Unit = {}
 ) : java.io.Closeable {
     override fun close() = db.close()
     private val mutex = Mutex()
@@ -29,19 +31,21 @@ class LedgerStore internal constructor(
     suspend fun load(): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
         db.withTransaction { Schema2Sql.checkReferences(db.openHelper.writableDatabase); activeRows().validated() }
     } }
-    suspend fun update(transform: (Ledger) -> Ledger): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
-        db.withTransaction {
+    suspend fun update(transform: (Ledger) -> Ledger): Ledger = withContext(Dispatchers.IO) {
+        val (saved, sharedWrite) = mutex.withLock { db.withTransaction {
             Schema2Sql.checkReferences(db.openHelper.writableDatabase)
             val before = activeRows()
             val previous = before.validated()
             val next = transform(previous)
             Backups.validate(next)
+            val changed = db.sync().markLocalChanges(previous, next)
             db.ledger().writeRows(before, LedgerRows.from(next, ACTIVE_SLOT))
-            db.sync().markLocalChanges(previous, next)
             Schema2Sql.checkReferences(db.openHelper.writableDatabase)
-            next
-        }
-    } }
+            next to changed
+        } }
+        if (sharedWrite) onSharedWrite()
+        saved
+    }
     suspend fun restore(replacement: Ledger): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
         // No JSON encoding here: live/recovery states aren't limited by export size.
         Backups.validate(replacement)
@@ -76,6 +80,7 @@ class LedgerStore internal constructor(
         }
     } }
     companion object {
-        fun create(context: Context): LedgerStore = LedgerStore(context, KeevoDatabase.builder(context).build())
+        fun create(context: Context): LedgerStore = LedgerStore(context, KeevoDatabase.builder(context).build(),
+            onSharedWrite = { PrivateSync.requestAutomatic(context) })
     }
 }

@@ -8,6 +8,7 @@ import app.keevo.core.*
 import app.keevo.data.LedgerStore
 import app.keevo.sync.PrivateSync
 import app.keevo.sync.SyncSession
+import app.keevo.sync.SyncWorkSchedule
 import app.keevo.sync.ServerTrust
 import app.keevo.sync.ImportedCa
 import app.keevo.reminders.ReminderScheduler
@@ -51,7 +52,6 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
                         runCatching { PrivateSync.readTrust(getApplication(), _sync.value != null) }
                             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                     }
-                    if (generation == 0L && _sync.value != null) PrivateSync.ensurePeriodic(getApplication())
                     if (generation > 0 && _ledger.value != null) {
                         val current = store.load()
                         if (current != _ledger.value) { _ledger.value = current; schedule(current) }
@@ -102,7 +102,7 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     internal fun acceptSyncServer() = operation { withContext(Dispatchers.IO) { PrivateSync.acceptServer(getApplication()) } }
     internal fun syncNow() = operation {
         if (_sync.value?.blocked == "tls") withContext(Dispatchers.IO) { PrivateSync.retryTls(getApplication()) }
-        else PrivateSync.enqueue(getApplication())
+        else withContext(Dispatchers.IO) { SyncWorkSchedule.request(getApplication(), delay = 0) }
     }
     fun clearMessage() { _message.value = null }
     fun notify(text: String) { _message.value = text }

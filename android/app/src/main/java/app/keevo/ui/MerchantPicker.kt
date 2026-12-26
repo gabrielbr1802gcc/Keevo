@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import app.keevo.core.*
 
-@Composable fun MerchantPicker(ledger: Ledger, stationsOnly: Boolean, busy: Boolean, onClose: () -> Unit, onSelect: (Merchant) -> Unit, onCreate: (Merchant, (Merchant) -> Unit) -> Unit, saveMessage: String? = null, sector: EntryKind = if (stationsOnly) EntryKind.FUEL else EntryKind.OTHER) {
+@Composable fun MerchantPicker(ledger: Ledger, stationsOnly: Boolean, busy: Boolean, onClose: () -> Unit, onSelect: (Merchant) -> Unit, onCreate: (Merchant, (Merchant) -> Unit) -> Unit, saveMessage: String? = null, sector: EntryKind = if (stationsOnly) EntryKind.FUEL else EntryKind.OTHER, canCreate: Boolean = true) {
     var query by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf(false) }
     var dirtyCreate by rememberSaveable { mutableStateOf(false) }
@@ -23,14 +23,14 @@ import app.keevo.core.*
     fun close() { if (!busy) { if (creating && dirtyCreate) discard = true else if (creating) creating = false else onClose() } }
     val all = remember(ledger, sector) { MerchantCatalog.select(ledger, sector) }
     val rows = remember(all, query) { all.filter { normalized(it.name).contains(normalized(query)) } }
-    FullPage(if (creating) { if (stationsOnly) "Novo posto" else "Novo estabelecimento" } else if (stationsOnly) "Selecionar posto" else "Selecionar estabelecimento", ::close) { padding ->
+    FullPage(if (creating && canCreate) { if (stationsOnly) "Novo posto" else "Novo estabelecimento" } else if (stationsOnly) "Selecionar posto" else "Selecionar estabelecimento", ::close) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (creating) {
+            if (creating && canCreate) {
                 MerchantEditor(null, if (stationsOnly) MerchantKind.STATION else if (sector == EntryKind.SERVICE) MerchantKind.WORKSHOP else MerchantKind.GENERAL, ::close, saving = busy, saveMessage = saveMessage, embedded = true, initialSectors = setOf(sector), onDirtyChanged = { dirtyCreate = it }) { candidate -> onCreate(candidate.copy(sectors = candidate.sectors + sector)) { saved -> creating = false; onSelect(saved) } }
             } else {
                 OutlinedTextField(query, { query = it.take(120) }, placeholder = { Text("Pesquisar por nome") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (stationsOnly) "Pesquisar postos" else "Pesquisar estabelecimentos" }, singleLine = true)
-                TextButton(enabled = !busy, onClick = { creating = true }) { Icon(Icons.Rounded.Add, null); Text(if (stationsOnly) "Novo posto" else "Novo estabelecimento") }
+                TextButton(enabled = !busy && canCreate, onClick = { creating = true }) { Icon(Icons.Rounded.Add, null); Text(if (stationsOnly) "Novo posto" else "Novo estabelecimento") }
                 LazyColumn(Modifier.weight(1f)) {
                     if (rows.isEmpty()) { item { Text("Nenhum resultado", Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                     items(rows, key = { it.id }) { merchant ->

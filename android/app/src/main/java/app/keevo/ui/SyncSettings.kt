@@ -14,6 +14,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.keevo.KeevoViewModel
+import app.keevo.core.sync.DevicePermission
+import app.keevo.core.sync.SyncPermissions
 import app.keevo.sync.ACTIVE
 import app.keevo.sync.ImportedCa
 import app.keevo.sync.ServerTrust
@@ -89,6 +91,7 @@ import app.keevo.sync.SyncTransport
             if (candidate != configured && validated) Button(enabled = !busy, onClick = { action = "apply" }) { Text("Aplicar confiança testada") }
             Text(when (current.blocked) {
                 "conflict" -> "Sincronização pausada por conflito. Seus dados locais foram preservados."
+                "permissions" -> "Sincronização pausada por permissões. Seus dados e envios pendentes continuam no aparelho."
                 "credentials" -> "Credencial indisponível ou revogada. Desvincule este aparelho para parear novamente."
                 "tls" -> "O certificado do servidor não pôde ser validado. Confira o endereço e a confiança do certificado."
                 "limit" -> "O lote excede o limite de sincronização. Seus dados permanecem no aparelho."
@@ -96,7 +99,14 @@ import app.keevo.sync.SyncTransport
                 "protocol" -> "O servidor e o aparelho precisam ser reconciliados antes de continuar."
                 else -> if (current.mode == ACTIVE) "Aparelho pareado." else "Primeira sincronização pendente."
             })
-            if ((current.blocked == null || current.blocked == "tls") && candidate == configured) {
+            val granted = current.permissionsMask?.let(::SyncPermissions)
+            val actions = mapOf(DevicePermission.READ to "ler", DevicePermission.CREATE to "criar",
+                DevicePermission.UPDATE to "editar", DevicePermission.DELETE to "excluir")
+            Text(granted?.let { permissions ->
+                "Permissões do servidor · " + actions.filterKeys { it in permissions }.values.joinToString(", ").ifEmpty { "nenhuma" }
+            } ?: "Permissões do servidor ainda não consultadas.", style = MaterialTheme.typography.bodySmall)
+            if (granted != null && DevicePermission.READ !in granted) Text("A leitura é necessária para sincronizar no Android.")
+            if (current.blocked in setOf(null, "tls", "permissions") && candidate == configured) {
                 Button(onClick = vm::syncNow, enabled = !busy) { Text("Sincronizar agora") }
             }
             if (current.blocked == "conflict") OutlinedButton(onClick = { action = "accept" }, enabled = !busy) { Text("Receber versão do servidor") }

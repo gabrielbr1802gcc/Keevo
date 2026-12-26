@@ -1,4 +1,44 @@
-# Estado — Keevo 0.4.0-rc.1
+# Estado — branch `dev/sync-events-permissions`
+
+Base `21065ff`. A branch implementa sincronização por eventos e permissões por
+dispositivo, com migração local Room 3 → 4 para a última política recebida e
+migração SQLite do servidor 1 → 2. A API v1, as credenciais existentes e o
+formato dos backups financeiros continuam compatíveis. A RC pública permanece
+na versão anterior de armazenamento. APKs antigos não abrem o Room 4.
+
+## Auditoria da branch
+
+| Área | Cobertura de validação local |
+| --- | --- |
+| Agendamento | WorkManager verifica que eventos em sequência convergem em um trabalho pendente, além do periódico de 15 minutos, e que um aparelho sem pareamento não agenda trabalho. O teste de gravação verifica o gatilho após o commit e que preferências locais não agendam sync. |
+| Autorização | O servidor valida a transação inteira, combina permissões de leitura e escrita, limita convites e não recebe comandos administrativos pela API. A corrida de revogação verifica que um push pode concluir antes da revogação e que pedidos seguintes ficam bloqueados. |
+| Dados e rede | Testes sintéticos cobrem migrações, edição contra exclusão, duas gravações na mesma revisão, reenvio idempotente, resposta perdida no push, pull interrompido e lote recusado seguido de nova autorização. Os testes de TLS usam certificados temporários em loopback. |
+| Recursos | O servidor limita pareamento a 4 KiB, push a 8 MiB, lote a 20 mil mutações e agregado a 256 KiB. O Android recebe uma página por vez e usa backoff quando esgota o orçamento da execução. O servidor ainda valida o estado completo ao aplicar um lote e retém tombstones e recibos. A implantação permanece dimensionada para rede privada e conjuntos pequenos. |
+| Privacidade | A inspeção local verifica caminhos rastreados, pontos de log da API, manifesto e conteúdo dos APKs. O CLI mostra convites apenas sob comando explícito do operador. Referências privadas e dados financeiros reais ficam fora desta validação. |
+
+A remoção de uma permissão interrompe futuras operações daquela credencial.
+Dados já baixados continuam disponíveis localmente. O Android precisa de leitura
+para manter revisões e confirmar seus próprios envios. Temporização, consumo de
+bateria e execução em segundo plano dependem do Android e ainda precisam de
+medição em aparelhos. Não houve implantação nem validação contra o servidor de
+produção.
+
+Todas as suítes passaram com 77 testes do core, 89 do Android e 9 do servidor.
+`lintDebug` registrou oito avisos preexistentes e zero erros.
+`lintVitalRelease`, `assembleDebug`, `assembleRelease` e `installDist` passaram.
+O CLI foi exercitado contra um SQLite descartável. A inspeção dos APKs manteve
+os identificadores, as permissões do manifesto e a assinatura da RC no build
+oficial. Não foram encontrados segredos ou fixtures privadas nos APKs.
+
+```sh
+./android/gradlew -p server test :core:test installDist --offline --no-daemon
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+```
+
+[Contrato e limites](sincronizacao-privada.md) · [Proposta de anexos](anexos-cas.md)
+
+## Histórico — Keevo 0.4.0-rc.1
 
 A pré-release usa `app.keevo`, versionCode 7 e o certificado de assinatura
 da v0.3.3. Keevo Dev mantém `app.keevo.dev` e armazenamento independente.

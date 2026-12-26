@@ -45,7 +45,10 @@ The operator CLI uses the same database path and needs no TLS credentials:
 
 ```sh
 sudo -u keevo env KEEVO_DB=/var/lib/keevo/sync.sqlite /opt/keevo-server/bin/keevo-server invite
+sudo -u keevo env KEEVO_DB=/var/lib/keevo/sync.sqlite /opt/keevo-server/bin/keevo-server invite r
 sudo -u keevo env KEEVO_DB=/var/lib/keevo/sync.sqlite /opt/keevo-server/bin/keevo-server devices
+sudo -u keevo env KEEVO_DB=/var/lib/keevo/sync.sqlite /opt/keevo-server/bin/keevo-server permissions DEVICE_ID
+sudo -u keevo env KEEVO_DB=/var/lib/keevo/sync.sqlite /opt/keevo-server/bin/keevo-server permissions DEVICE_ID rc
 sudo -u keevo env KEEVO_DB=/var/lib/keevo/sync.sqlite /opt/keevo-server/bin/keevo-server revoke DEVICE_ID
 ```
 
@@ -53,6 +56,18 @@ Send the invitation to the intended device through a private channel. It is a
 single-use secret valid for ten minutes. Run `invite` in an operator terminal
 rather than redirecting it to logs. If pairing succeeds on the server but the
 response is lost, revoke that unused device and issue a new invitation.
+
+Permissions are operator-managed. Use `r` for read, `c` for create, `u` for
+update, `d` for delete, or `-` for none. A scoped invite applies the rights at
+pairing. The default invite grants `rcud`, matching the original v1 client.
+The device list includes rights after the device name. The Android sync engine
+needs `r` to track server revisions.
+
+Back up the SQLite database consistently before testing rollout. The new binary
+upgrades server schema 1 to 2 inside SQLite and preserves existing credentials,
+invites and data. The previous binary expects schema 1. Test rollback against a
+copy before deploying. Restoring a snapshot taken before the upgrade can also
+roll back accepted writes and requires client reconciliation.
 
 ## Connect an Android device
 

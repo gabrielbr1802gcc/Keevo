@@ -19,7 +19,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@Composable fun AutomotiveHistory(ledger: Ledger, onEdit: (String) -> Unit, onAdd: () -> Unit, onFilter: () -> Unit, onManage: () -> Unit, query: String = "") {
+@Composable fun AutomotiveHistory(ledger: Ledger, onEdit: (String) -> Unit, onAdd: (() -> Unit)?, onFilter: () -> Unit, onManage: () -> Unit, query: String = "") {
     val effective = Automotive.effectiveFilters(ledger)
     val selected = remember(ledger, query) { HistorySearch.select(ledger, query).sortedByDescending { OffsetDateTime.parse(it.occurredAt).toInstant() }.let { if (ledger.preferences.newestFirst) it else it.reversed() } }
     val selectedIds = selected.map { it.id }.toSet()
@@ -34,7 +34,7 @@ import java.util.Locale
         } else {
             item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Histórico", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)); TextButton(onClick = onFilter) { Text("Filtros") } } }
             if (reminders.isNotEmpty()) item { Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { reminders.forEach { reminder -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Rounded.NotificationsNone, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary); Text(reminder.title, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium); Text(reminder.dueDate?.let { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("dd/MM")) } ?: "${reminder.dueOdometer} ${ledger.vehicles.find { it.id == reminder.vehicleId }?.distanceUnit?.symbol ?: "km"}", style = MaterialTheme.typography.labelSmall) } } } }
-            if (selected.isEmpty()) item { EmptyState("Nenhum lançamento", "Adicione um registro ou ajuste os filtros.", onAdd) }
+            if (selected.isEmpty()) item { EmptyState("Nenhum lançamento", if (onAdd == null) "Ajuste os filtros ou sincronize o histórico." else "Adicione um registro ou ajuste os filtros.", onAdd) }
             grouped.forEach { (month, rows) ->
                 val summary = AutomotiveMetrics.calculate(ledger, rows)
                 val previousRows = selected.filter { YearMonth.from(OffsetDateTime.parse(it.occurredAt).atZoneSameInstant(ZoneId.systemDefault())) == month.minusMonths(1) }

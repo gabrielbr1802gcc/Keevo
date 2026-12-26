@@ -72,13 +72,15 @@ internal class SyncCredentials(context: Context) {
     fun clear() { check(prefs.edit().clear().commit()) }
 }
 
-internal class SyncHttpFailure(val status: Int, val code: String?) : IOException("Falha na API de sincronização.")
+internal class SyncHttpFailure(
+    val status: Int, val code: String?, val permissions: SyncPermissions? = null
+) : IOException("Falha na API de sincronização.")
 
 internal class SyncTransport(
     trust: ServerTrust,
     socketFactory: SocketFactory = SocketFactory.getDefault(),
     dns: Dns = Dns.SYSTEM
-) {
+) : java.io.Closeable {
     constructor(trust: ServerTrust, network: Network) : this(trust, network.socketFactory, object : Dns {
         override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
     })
@@ -128,13 +130,26 @@ internal class SyncTransport(
     suspend fun pull(profile: PairResult, cursor: Long): PullResult =
         request("/v1/datasets/${profile.datasetId}/pull?after=$cursor", profile.token)
 
+    suspend fun permissions(profile: PairResult): SyncPermissions? {
+        val result = try {
+            request<PermissionsResult>("/v1/datasets/${profile.datasetId}/permissions", profile.token, responseLimit = 1024)
+        } catch (failure: SyncHttpFailure) {
+            if (failure.status in listOf(404, 405)) return null
+            throw failure
+        }
+        return SyncPermissions.parse(result.permissions)
+    }
+
+    override fun close() { client.connectionPool.evictAll() }
+
     private fun requestBuilder(path: String): Request.Builder {
         val destination = base.resolve(path)
         require(destination.scheme == base.scheme && destination.rawAuthority == base.rawAuthority)
         return Request.Builder().url(destination.toString()).header("Accept", "application/json")
     }
 
-    private suspend inline fun <reified T> request(path: String, token: String? = null, body: String? = null): T = withContext(Dispatchers.IO) {
+    private suspend inline fun <reified T> request(path: String, token: String? = null, body: String? = null,
+        responseLimit: Int = SYNC_MAX_BYTES + 4096): T = withContext(Dispatchers.IO) {
         val request = requestBuilder(path).apply {
             if (token != null) header("Authorization", "Bearer $token")
             if (body != null) {
@@ -148,9 +163,10 @@ internal class SyncTransport(
                 val code = response.body?.byteStream()?.let {
                     runCatching { syncJson.decodeFromString<SyncError>(it.readSyncBytes(16 * 1024).decodeToString()).code }.getOrNull()
                 }
-                throw SyncHttpFailure(response.code, code)
+                val granted = response.header(SYNC_PERMISSIONS_HEADER)?.let { runCatching { SyncPermissions.parse(it) }.getOrNull() }
+                throw SyncHttpFailure(response.code, code, granted)
             }
-            val bytes = response.body?.byteStream()?.readSyncBytes(SYNC_MAX_BYTES + 4096) ?: throw IOException("Resposta vazia.")
+            val bytes = response.body?.byteStream()?.readSyncBytes(responseLimit) ?: throw IOException("Resposta vazia.")
             syncJson.decodeFromString(bytes.decodeToString(throwOnInvalidSequence = true))
         }
     }
