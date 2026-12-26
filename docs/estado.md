@@ -70,10 +70,11 @@ uma cópia separada e continua exigindo a reconciliação descrita no runbook.
 Passaram 12 testes da ferramenta Python e 102 testes diretos de JVM
 (77 do core, oito do ZIP e 17 do servidor), todos com dados sintéticos.
 A execução JVM usou `K2JVMCompiler` 2.1.20 e `JUnitCore` 4.13.2 com JDK 17
-e dependências em cache. As duas invocações do Gradle 8.11.1, em cópia dos
-arquivos rastreados, falharam ao abrir o socket local do processo de build.
-A suíte fixa que inclui o teste Room de visibilidade e recuperação segue
-pendente na esteira.
+e dependências em cache. As primeiras invocações do Gradle 8.11.1 falharam ao
+abrir o socket local do processo de build. A execução complementar em
+namespace isolado com loopback passou com 77 testes de core, 114 Android e
+17 do servidor, incluindo visibilidade de anexos e recuperação no Room.
+Lint, build Dev e installDist também passaram.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
@@ -111,12 +112,13 @@ gradle -p android :core:test :app:testDebugUnitTest --offline --no-daemon --max-
 gradle -p server :core:test test --offline --no-daemon --max-workers=2
 ```
 
-Com Gradle 8.11.1 e JDK 17, as duas suítes fixas pararam antes dos testes ao
-abrir o socket local do processo de build (`Operation not permitted`). O
-ensaio JDBC exercita as classes de migração e a persistência SQL. A abertura
-do banco pelo Room e a restauração via app continuam pendentes na suíte
-Android. O ambiente não disponibilizou emulador descartável para o ensaio
-de instalação e atualização do APK.
+As primeiras suítes Gradle pararam antes dos testes ao abrir o socket local
+do processo de build (`Operation not permitted`). A validação complementar em
+namespace com loopback, Gradle 8.11.1 e JDK 17 passou com 77 testes de core,
+114 Android e 17 do servidor, além de lint, build Dev e installDist. Os
+ensaios JDBC verificaram o SQL das migrações e os testes Robolectric
+exercitaram o Room e o caminho de restauração. A instalação e a atualização
+da versão com arquivos portáteis ficam pendentes em aparelho ou emulador.
 
 ### Benchmark local 05-benchmark-100k
 
@@ -135,7 +137,15 @@ objeto novo e verifica o destino quando reutiliza um objeto. No perfil de
 caiu de 296,200 para 242,661 ms e a de preparação do candidato isolado caiu de
 423,805 para 314,166 ms. Os 13 testes Python passaram. O perfil menor, as
 verificações de integridade, o espaço necessário e a revisão por leitura de
-código do caminho Android offline estão no [relatório](benchmark-100k.md#auditoria-06-performance).
+código do caminho Android offline estão no [relatório](benchmark-100k.md#performance-comparison).
+
+### Documentação técnica local 07-technical-docs
+
+Os 13 testes Python passaram e os dois perfis sintéticos de 100.000
+lançamentos preservaram os centavos e os vínculos. A documentação distingue
+o ZIP portátil da recuperação no servidor e registra a execução com os
+perfis de 1 MiB e 80 MiB. [Guia técnico](backup-completo.md) ·
+[Medições e reprodução](benchmark-100k.md#observed-results)
 
 ## Histórico — branch `dev/attachments-cas`
 

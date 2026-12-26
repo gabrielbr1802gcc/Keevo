@@ -22,6 +22,8 @@ backups, integrity checks, retention and isolated recovery rehearsals.
 See the [operator runbook](../docs/recuperacao-sync.md) for upgrade, rollback
 and client reconciliation after replacing a dataset.
 
+The local SQLite/CAS timings use synthetic data. [100,000-expense benchmark](../docs/benchmark-100k.md)
+
 The attachment extension is optional. Set `KEEVO_CAS_ROOT` to a private
 absolute directory writable by the service. Optional `KEEVO_CAS_MAX_BYTES`
 and `KEEVO_CAS_MAX_OBJECT_BYTES` set the total and per-object limits. The default

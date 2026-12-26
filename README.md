@@ -72,7 +72,7 @@ Non-liter refueling/charging, hour meters, vehicle images/attachments, and autom
 
 Download `Keevo-0.3.3.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
 
-The development branch offers **Exportar backup completo** under **Ajustes → Dados e privacidade**. It creates a portable ZIP with financial history and attachment originals. The traditional financial JSON stays available for data without attachments. Restoring a full archive works offline and keeps the previous state available in Settings. See the [archive format and recovery guide](docs/backup-completo.md).
+The development branch offers **Exportar backup completo** under **Ajustes → Dados e privacidade**. It creates a portable ZIP with financial history and attachment originals. The standalone financial JSON remains available. Restoring a full archive works offline and keeps the previous state available in Settings. See the [technical guide to the archive format, compatibility and recovery](docs/backup-completo.md).
 
 ## Import from Drivvo
 
