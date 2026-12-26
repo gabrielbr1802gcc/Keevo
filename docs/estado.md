@@ -118,6 +118,15 @@ do banco pelo Room e a restauração via app continuam pendentes na suíte
 Android. O ambiente não disponibilizou emulador descartável para o ensaio
 de instalação e atualização do APK.
 
+### Benchmark local 05-benchmark-100k
+
+Um aquecimento e três repetições verificaram a exportação, abertura,
+consultas e recuperação SQLite/CAS com exatamente 100.000 lançamentos
+sintéticos. Em `tmpfs`, exportar teve mediana de 171,812 ms e preparar um
+candidato isolado teve mediana de 251,840 ms. Todas as rodadas preservaram
+os lançamentos, os centavos e as referências. O perfil, os comandos e os
+limites estão no [relatório do benchmark](benchmark-100k.md).
+
 ## Histórico — branch `dev/attachments-cas`
 
 Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas
