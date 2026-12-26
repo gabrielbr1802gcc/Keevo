@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-rc.2
+
+- Paired devices schedule sync on app foreground and after shared changes, with batching and a 15-minute periodic fallback.
+- Self-hosted operators can manage per-device read, create, update, and delete permissions. Rejected offline changes remain available for recovery.
+- Room upgrades to schema 4 and the server SQLite database upgrades to schema 2. Existing credentials, protocol v1, and financial JSON backups remain compatible.
+- The APK uses the official app ID and signing certificate for in-place updates from 0.3.3 and 0.4.0-rc.1. See the [Debian deployment and upgrade guide](server/README.md).
+
 ## 0.4.0-rc.1
 
 - Optional private synchronization over trusted HTTPS, with device pairing, offline changes and explicit conflict handling. A server profile can use Android's system trust or an imported private CA.

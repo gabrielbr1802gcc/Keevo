@@ -1,12 +1,16 @@
-# Estado — branch `dev/sync-events-permissions`
+# Estado — Keevo 0.4.0-rc.2
 
-Base `21065ff`. A branch implementa sincronização por eventos e permissões por
-dispositivo, com migração local Room 3 → 4 para a última política recebida e
-migração SQLite do servidor 1 → 2. A API v1, as credenciais existentes e o
-formato dos backups financeiros continuam compatíveis. A RC pública permanece
-na versão anterior de armazenamento. APKs antigos não abrem o Room 4.
+Base funcional `79cc68d`. A pré-release mantém `app.keevo` e o certificado da
+RC.1, com versionCode 8. A migração Room 3 → 4 guarda a última política
+recebida. O servidor migra SQLite 1 → 2 para registrar permissões por
+dispositivo. A API v1, as credenciais existentes e o formato dos backups
+financeiros continuam compatíveis. APKs antigos não abrem o Room 4.
 
-## Auditoria da branch
+O mantenedor relatou validação física das migrações, retrocompatibilidade,
+sincronização ao salvar e abrir, permissões `r`, `rc`, `rcu`, `rcud` e bloqueio
+integral, alterações de permissões offline e recuperação de pendências.
+
+## Auditoria da entrega
 
 | Área | Cobertura de validação local |
 | --- | --- |
@@ -20,20 +24,24 @@ A remoção de uma permissão interrompe futuras operações daquela credencial.
 Dados já baixados continuam disponíveis localmente. O Android precisa de leitura
 para manter revisões e confirmar seus próprios envios. Temporização, consumo de
 bateria e execução em segundo plano dependem do Android e ainda precisam de
-medição em aparelhos. Não houve implantação nem validação contra o servidor de
-produção.
+medição em aparelhos. A preparação desta release utilizou ambientes isolados.
 
 Todas as suítes passaram com 77 testes do core, 89 do Android e 9 do servidor.
 `lintDebug` registrou oito avisos preexistentes e zero erros.
-`lintVitalRelease`, `assembleDebug`, `assembleRelease` e `installDist` passaram.
-O CLI foi exercitado contra um SQLite descartável. A inspeção dos APKs manteve
-os identificadores, as permissões do manifesto e a assinatura da RC no build
-oficial. Não foram encontrados segredos ou fixtures privadas nos APKs.
+`lintVitalRelease`, `assembleRelease` e `installDist` passaram. A inspeção do
+APK oficial conferiu o identificador, as permissões do manifesto e a assinatura
+em relação à RC.1. A auditoria verificou os commits enviados e o conteúdo do APK.
+
+No emulador Android 15 em modo avião, a v0.3.3 com dados sintéticos foi
+atualizada para a RC.1 e depois para a RC.2 com `adb install -r`. A RC.2
+abriu o histórico e manteve a mesma instalação, IDs, valores em centavos e
+outbox na migração Room 3 → 4. O SQLite aprovou as verificações de integridade
+e chaves estrangeiras.
 
 ```sh
 ./android/gradlew -p server test :core:test installDist --offline --no-daemon
 ./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
-./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleRelease --offline --no-daemon
 ```
 
 [Contrato e limites](sincronizacao-privada.md) · [Proposta de anexos](anexos-cas.md)

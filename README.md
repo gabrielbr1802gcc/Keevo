@@ -8,11 +8,13 @@ Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
 ## 0.4.0 release candidate
 
-[Download Keevo 0.4.0-rc.1](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.1). Install it over 0.3.3 to keep your local data. Export a JSON backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
+[Download Keevo 0.4.0-rc.2](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.2). Install it over 0.3.3 or 0.4.0-rc.1 to keep your local data. Export a JSON backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
 
 Private sync is opt-in. Keevo works offline with no server configured. Pairing requires a one-time operator invitation and trusted HTTPS. You can import a private CA scoped to your server profile. See the [CA setup and fingerprint check](docs/tls-ca-privada.md), [Debian 13 deployment guide](server/README.md) and [protocol and limits](docs/sincronizacao-privada.md).
 
-Room upgrades schema 1 through 2 to 3, preserving IDs, relationships, amounts, ordering, and import metadata. The JSON backup format remains at schema 4 and reads schemas 1–4. Device credentials and server trust settings stay outside financial backups. See the [normalization and recovery contract](docs/normalizacao-room-2.md).
+RC.2 schedules sync for paired devices when Keevo opens or a shared record changes. It groups nearby changes and retains the 15-minute periodic worker. Operators can manage per-device read, create, update, and delete permissions on the self-hosted server. Pending local changes stay available when permissions are removed. The API stays on protocol v1. See the [server upgrade and permissions guide](server/README.md).
+
+Room upgrades schemas 1–3 to schema 4, preserving IDs, relationships, amounts, ordering, import metadata, and pending sync changes. The JSON backup format remains at schema 4 and reads schemas 1–4. Device credentials and server trust settings stay outside financial backups. See the [normalization and recovery contract](docs/normalizacao-room-2.md).
 
 ## New in 0.3.3
 

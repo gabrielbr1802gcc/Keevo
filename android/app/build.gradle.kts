@@ -15,8 +15,8 @@ android {
         manifestPlaceholders["keevoAppLabel"] = "Keevo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.4.0-rc.1"
+        versionCode = 8
+        versionName = "0.4.0-rc.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes.getByName("debug") {
