@@ -92,3 +92,9 @@ persistência atual, compatibilidade de backups, integridade financeira/referenc
 e recuperação transacional. Mantém o contrato Ledger para a UI. Receitas, parcelas,
 recorrências financeiras, anexos e sincronização permanecem etapas próprias, sem
 tabelas especulativas. Publicação de release depende de nova autorização.
+
+## Proposta de evolução financeira
+
+O [modelo financeiro futuro](future-finance.md) propõe etapas para receitas,
+parcelas, faturas e recorrências, com opções de produto, compatibilidade,
+recuperação e critérios de aceitação.
