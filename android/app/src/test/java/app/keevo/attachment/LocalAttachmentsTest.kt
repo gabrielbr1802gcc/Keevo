@@ -98,6 +98,8 @@ class LocalAttachmentsTest {
         SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
             raw.execSQL("DROP TABLE attachment_refs")
             raw.execSQL("DROP TABLE attachment_cursors")
+            raw.execSQL("DROP TABLE archive_recovery_refs")
+            raw.execSQL("DROP TABLE archive_recovery_state")
             val schema = JSONObject(File("schemas/app.keevo.data.KeevoDatabase/5.json").readText()).getJSONObject("database")
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) raw.execSQL(setup.getString(i))
@@ -108,7 +110,7 @@ class LocalAttachmentsTest {
             assertEquals(initial, LedgerStore(context, after).load())
             assertEquals(session, after.sync().session())
             assertTrue(LocalAttachments(context, after).list(expenseId).isEmpty())
-            assertEquals(6, after.openHelper.readableDatabase.version)
+            assertEquals(7, after.openHelper.readableDatabase.version)
         } finally { after.close() }
     }
 }

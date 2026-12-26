@@ -1,6 +1,7 @@
 package app.keevo.sync
 
 import androidx.room.withTransaction
+import app.keevo.attachment.saveRecovery
 import app.keevo.core.*
 import app.keevo.core.sync.*
 import app.keevo.data.*
@@ -337,6 +338,7 @@ internal class SyncJournal(private val db: KeevoDatabase) {
         val old = if (ledger.hasSlot(RECOVERY_SLOT)) ledger.readRows(RECOVERY_SLOT) else null
         ledger.putSlot(StorageSlotRow(RECOVERY_SLOT))
         ledger.writeRows(old, LedgerRows.from(local, RECOVERY_SLOT))
+        db.attachments().saveRecovery()
     }
     private suspend fun current(expected: SyncSession): SyncSession? = dao.session()?.takeIf {
         it.datasetId == expected.datasetId && it.deviceId == expected.deviceId

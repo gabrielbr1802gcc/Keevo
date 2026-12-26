@@ -140,7 +140,7 @@ class SyncJournalTest {
         }
         val migrated = db(name)
         assertEquals(sample, LedgerStore(context, migrated).load())
-        assertEquals(6, migrated.openHelper.readableDatabase.version)
+        assertEquals(7, migrated.openHelper.readableDatabase.version)
         assertNull(migrated.sync().session())
         assertTrue(migrated.sync().dirty().isEmpty())
     }
@@ -167,6 +167,8 @@ class SyncJournalTest {
                 raw.execSQL("DROP TABLE sync_conflict_chunks")
                 raw.execSQL("DROP TABLE attachment_refs")
                 raw.execSQL("DROP TABLE attachment_cursors")
+                raw.execSQL("DROP TABLE archive_recovery_refs")
+                raw.execSQL("DROP TABLE archive_recovery_state")
                 val setup = JSONObject(File("schemas/app.keevo.data.KeevoDatabase/3.json").readText())
                     .getJSONObject("database").getJSONArray("setupQueries")
                 for (i in 0 until setup.length()) raw.execSQL(setup.getString(i))
@@ -179,7 +181,7 @@ class SyncJournalTest {
         assertEquals(original, LedgerStore(context, upgraded).load())
         assertEquals(session, upgradedJournal.session())
         assertEquals(pending, upgradedJournal.prepare(session))
-        assertEquals(6, upgraded.openHelper.readableDatabase.version)
+        assertEquals(7, upgraded.openHelper.readableDatabase.version)
     }
 
     @Test fun `shared commit schedules once and deleted record does not mark shifted records as updates`() = runBlocking {
@@ -457,6 +459,8 @@ class SyncJournalTest {
                 raw.execSQL("DROP TABLE sync_conflict_chunks")
                 raw.execSQL("DROP TABLE attachment_refs")
                 raw.execSQL("DROP TABLE attachment_cursors")
+                raw.execSQL("DROP TABLE archive_recovery_refs")
+                raw.execSQL("DROP TABLE archive_recovery_state")
                 val setup = schema.getJSONArray("setupQueries")
                 for (i in 0 until setup.length()) raw.execSQL(setup.getString(i))
                 raw.version = 4

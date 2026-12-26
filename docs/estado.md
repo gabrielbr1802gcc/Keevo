@@ -1,4 +1,38 @@
-# Estado — branch `dev/attachments-cas`
+# Estado — branch `dev/full-archive`
+
+Base `dc09e69`. O backup completo ZIP valida o manifesto v1, o JSON
+financeiro, os caminhos, a deduplicação, os tamanhos e os hashes antes
+da prévia. A confirmação substitui o Ledger e os vínculos dos anexos
+em uma transação Room. O JSON tradicional continua disponível e preserva
+os anexos já existentes no aparelho.
+
+Room 7 acrescenta o snapshot de referências de recuperação. A migração
+mantém os formatos financeiros e o armazenamento CAS existentes. A
+instalação offline recupera arquivos e histórico sem credenciais ou
+servidor. Arquivos grandes usam streaming e espaço temporário privado.
+O backend, o protocolo financeiro, a publicação e a instalação em
+produção permanecem na revisão anterior.
+
+Os 210 testes passaram com dados sintéticos, sendo 77 do core, 110 do
+Android, 15 do backend e oito das ferramentas. Foram verificados ZIP de
+aproximadamente 48 MiB, deduplicação, caminhos inválidos, objetos ausentes,
+arquivos corrompidos e interrupção da restauração com rollback. A validação
+usou JVM, Robolectric e arquivos locais. Não houve ensaio em aparelho físico.
+As builds debug e release e a distribuição local do backend passaram.
+O lint ficou sem erros, com nove avisos preexistentes. A inspeção dos APKs
+confirmou as permissões da RC pública e não encontrou fixtures, segredos
+ou novos endpoints privados.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+./android/gradlew -p server test :core:test installDist --offline --no-daemon
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+```
+
+[Formato, limites e recuperação](backup-completo.md)
+
+## Histórico — branch `dev/attachments-cas`
 
 Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas
 separadas dos lançamentos. A extensão `attachments-v1` do servidor usa

@@ -50,7 +50,7 @@ class CasFiles(private val root: File) {
                 }
                 output.fd.sync()
             }
-            val mime = temp.inputStream().use { input -> detectMime(input.readNBytesCompat(64)) } ?: throw InvalidAttachment()
+            val mime = attachmentMime(temp) ?: throw InvalidAttachment()
             val prepared = PreparedAttachment(temp, digest.digest().hex(), size, mime)
             complete = true
             return prepared
@@ -61,6 +61,7 @@ class CasFiles(private val root: File) {
 
     fun install(prepared: PreparedAttachment, quota: Long = Long.MAX_VALUE, durable: Boolean = false,
                 repairLocalCopy: Boolean = false): File {
+        if (repairLocalCopy && !verifiedFile(prepared.file, prepared.sha256, prepared.size)) throw InvalidAttachment()
         val target = objectFile(prepared.sha256)
         if (!target.exists()) {
             if (quota != Long.MAX_VALUE) {
@@ -76,7 +77,10 @@ class CasFiles(private val root: File) {
             if (!repairLocalCopy) throw InvalidAttachment()
             val quarantine = File(root, ".corrupt-${java.util.UUID.randomUUID()}")
             Files.createLink(quarantine.toPath(), target.toPath())
-            Files.move(prepared.file.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            val replacement = File(root, ".repair-${java.util.UUID.randomUUID()}").toPath()
+            Files.createLink(replacement, prepared.file.toPath())
+            try { Files.move(replacement, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
+            finally { Files.deleteIfExists(replacement) }
         }
         if (durable) {
             syncDirectory(target.parentFile!!)
@@ -85,8 +89,9 @@ class CasFiles(private val root: File) {
         return target
     }
 
-    fun verified(hash: String, size: Long): Boolean {
-        val file = objectFile(hash)
+    fun verified(hash: String, size: Long): Boolean = verifiedFile(objectFile(hash), hash, size)
+
+    private fun verifiedFile(file: File, hash: String, size: Long): Boolean {
         if (!Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) || file.length() != size) return false
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -105,7 +110,9 @@ class CasFiles(private val root: File) {
     }
 }
 
-private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+
+internal fun attachmentMime(file: File): String? = file.inputStream().use { detectMime(it.readNBytesCompat(64)) }
 
 private fun java.io.InputStream.readNBytesCompat(size: Int): ByteArray {
     val buffer = ByteArray(size)

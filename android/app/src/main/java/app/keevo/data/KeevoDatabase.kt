@@ -37,15 +37,17 @@ import app.keevo.attachment.*
     PendingChunk::class,
     ConflictChunk::class,
     AttachmentRow::class,
-    AttachmentCursor::class
-], version = 6, exportSchema = true)
+    AttachmentCursor::class,
+    RecoveryAttachment::class,
+    AttachmentRecoveryState::class
+], version = 7, exportSchema = true)
 abstract class KeevoDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
     internal abstract fun sync(): SyncDao
     internal abstract fun attachments(): AttachmentDao
     companion object {
         fun builder(context: android.content.Context, name: String = "keevo.db") =
-            Room.databaseBuilder(context, KeevoDatabase::class.java, name).addMigrations(NormalizationMigration(), SyncMigration, SyncPermissionsMigration, SyncRecoveryMigration, AttachmentMigration).addCallback(object : Callback() {
+            Room.databaseBuilder(context, KeevoDatabase::class.java, name).addMigrations(NormalizationMigration(), SyncMigration, SyncPermissionsMigration, SyncRecoveryMigration, AttachmentMigration, ArchiveRecoveryMigration).addCallback(object : Callback() {
                 override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                     Schema2Sql.installChecks(db)
                     db.execSQL("INSERT INTO storage_slots(id) VALUES (?)", arrayOf(ACTIVE_SLOT))

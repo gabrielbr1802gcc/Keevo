@@ -106,14 +106,8 @@ aparelhos não são modificados. O operador escolhe explicitamente o banco e o
 CAS candidatos após aplicar a reconciliação. Veja os
 [comandos de backup e recuperação](recuperacao-sync.md).
 
-## Proposta de exportação completa
+## Backup portátil
 
-O JSON atual continua financeiro. Para portabilidade num só arquivo, o
-formato futuro `keevo-archive` pode usar um ZIP versionado com `ledger.json`
-no formato atual, `manifest.json` com as referências e `objects/<sha256>`
-com os bytes únicos. A prévia deve avisar quais originais ainda precisam ser
-baixados e interromper a exportação completa quando faltar algum deles. Uma
-importação deve validar caminhos exatos, links, duplicatas, tamanhos
-compactados e expandidos, hashes e vínculos antes de tornar registros
-visíveis. Credenciais, perfis de servidor e journal ficam fora do arquivo.
-O formato ainda não é gerado ou importado pelo app.
+O Android exporta e restaura um ZIP versionado com `ledger.json`,
+`manifest.json` e os objetos únicos do CAS. O JSON tradicional continua
+financeiro. Veja [formato, limites e restauração offline](backup-completo.md).
