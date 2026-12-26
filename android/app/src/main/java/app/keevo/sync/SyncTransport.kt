@@ -10,6 +10,8 @@ import android.util.Base64
 import app.keevo.core.sync.*
 import app.keevo.core.attachment.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -173,6 +175,7 @@ internal class SyncTransport(
     }
 
     suspend fun downloadAttachment(profile: PairResult, value: Attachment, files: CasFiles) = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
         requireAttachmentId(value.id)
         val req = requestBuilder("${attachmentPath(profile)}/${value.id}/object")
             .header("Authorization", "Bearer ${profile.token}").header("Accept", "application/octet-stream").build()
@@ -182,9 +185,9 @@ internal class SyncTransport(
             val body = response.body ?: throw IOException("Resposta vazia.")
             body.contentLength().takeIf { it != -1L }?.let { if (it != value.size) throw InvalidAttachment() }
             val input = body.byteStream()
-            files.receive(value.size, input::read).use {
+            files.receive(value.size) { buffer -> job.ensureActive(); input.read(buffer) }.use {
                 it.verify(value)
-                files.install(it, repairLocalCopy = true)
+                files.install(it, repairLocalCopy = true, checkActive = { job.ensureActive() })
             }
         }
     }

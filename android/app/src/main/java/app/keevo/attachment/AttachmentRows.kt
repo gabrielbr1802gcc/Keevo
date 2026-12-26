@@ -36,8 +36,13 @@ internal data class AttachmentRecoveryState(@PrimaryKey val id: Int = 1)
 @Dao
 internal interface AttachmentDao {
     @Query("SELECT * FROM attachment_refs WHERE id = :id") suspend fun get(id: String): AttachmentRow?
+    @Query("""SELECT * FROM attachment_refs WHERE id = :id AND deleted = 0
+        AND (:dataset IS NULL OR datasetId IS NULL OR datasetId = :dataset)
+        AND EXISTS (SELECT 1 FROM expenses WHERE slotId = 0 AND id = attachment_refs.expenseId)""")
+    suspend fun visible(id: String, dataset: String?): AttachmentRow?
     @Query("""SELECT * FROM attachment_refs WHERE expenseId = :expenseId AND deleted = 0
-        AND (:dataset IS NULL OR datasetId IS NULL OR datasetId = :dataset) ORDER BY addedAt, id""")
+        AND (:dataset IS NULL OR datasetId IS NULL OR datasetId = :dataset)
+        AND EXISTS (SELECT 1 FROM expenses WHERE slotId = 0 AND id = :expenseId) ORDER BY addedAt, id""")
     suspend fun forExpense(expenseId: String, dataset: String?): List<AttachmentRow>
     @Query("""SELECT * FROM attachment_refs WHERE deleted = 0 AND revision IS NULL
         AND (datasetId IS NULL OR datasetId = :dataset)

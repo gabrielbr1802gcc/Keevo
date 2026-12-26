@@ -9,6 +9,8 @@ import app.keevo.core.attachment.*
 import app.keevo.core.sync.DevicePermission
 import app.keevo.data.KeevoDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
@@ -37,13 +39,14 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
     }
 
     suspend fun add(expenseId: String, uri: Uri, nameOverride: String? = null): Attachment = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
         val resolver = context.contentResolver
         val suppliedName = nameOverride ?: resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         }
         val name = suppliedName.orEmpty().filterNot { it.isISOControl() || it == '/' || it == '\\' }.trim().take(180).ifBlank { "Anexo" }
         requireNotNull(resolver.openInputStream(uri)) { "Não foi possível abrir o arquivo escolhido." }.use { input ->
-            files.receive(MAX_ATTACHMENT_BYTES, input::read).use { staged ->
+            files.receive(MAX_ATTACHMENT_BYTES) { buffer -> job.ensureActive(); input.read(buffer) }.use { staged ->
                 val attachment = Attachment(UUID.randomUUID().toString(), expenseId, staged.sha256, name,
                     staged.mime, staged.size, Instant.now().toString()).also { it.validate() }
                 db.withTransaction {
@@ -52,7 +55,8 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
                     require(session == null || DevicePermission.CREATE in session.editPermissions()) {
                         "Este aparelho não tem permissão para adicionar anexos."
                     }
-                    files.install(staged)
+                    files.install(staged, durable = true, checkActive = { job.ensureActive() })
+                    job.ensureActive()
                     dao.save(AttachmentRow.from(attachment, session?.datasetId))
                 }
                 attachment
@@ -71,15 +75,16 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
     }
 
     suspend fun openOrRequest(id: String): File? = withContext(Dispatchers.IO) {
-        val row = dao.get(id)?.takeUnless { it.deleted } ?: return@withContext null
+        val job = currentCoroutineContext()
         val scope = db.sync().session()?.datasetId
-        require(scope == null || row.datasetId in setOf(null, scope))
+        val row = requireNotNull(dao.visible(id, scope)) { "Este anexo não está disponível." }
         val file = files.objectFile(row.sha256)
-        if (files.verified(row.sha256, row.size)) return@withContext file
+        if (files.verified(row.sha256, row.size) { job.ensureActive() }) return@withContext file
         db.withTransaction {
-            val current = dao.get(id)
-            require(current != null && !current.deleted && current.revision == 1 &&
-                current.datasetId == db.sync().session()?.datasetId) { "O original local não está disponível para abrir." }
+            val currentScope = db.sync().session()?.datasetId
+            val current = dao.visible(id, currentScope)
+            require(current != null && current.revision == 1 && currentScope != null &&
+                current.datasetId == currentScope) { "O original local não está disponível para abrir." }
             dao.save(current.copy(downloadRequested = true))
         }
         null

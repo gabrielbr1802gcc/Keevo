@@ -2,7 +2,7 @@
 """Local Keevo SQLite maintenance for the operator. All outputs are private files."""
 
 import argparse
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import stat
 import sys
@@ -30,6 +31,9 @@ TABLES = {
 }
 ATTACHMENT_COLUMNS = {"id", "expense_id", "sha256", "name", "mime", "size", "added_at", "owner_id", "cursor", "deleted"}
 HASH = re.compile(r"[0-9a-f]{64}\Z")
+MAX_ATTACHMENT_REFS = 10_000
+MAX_OBJECT_BYTES = 20 * 1024 * 1024
+MAX_MANIFEST_BYTES = 1024 * 1024
 
 
 class MaintenanceError(Exception):
@@ -106,11 +110,26 @@ def referenced_objects(path, schema):
     if schema < 3:
         return {}
     with closing(open_source(path)) as db:
-        rows = db.execute("SELECT sha256, size FROM attachment_refs WHERE cursor IS NOT NULL GROUP BY sha256, size")
+        rows = db.execute("""
+            SELECT r.sha256, r.size, r.cursor, r.deleted, a.id
+            FROM attachment_refs r
+            LEFT JOIN aggregates a ON a.kind = 'EXPENSE' AND a.id = r.expense_id
+            LIMIT ?
+        """, (MAX_ATTACHMENT_REFS + 1,))
         objects = {}
-        for digest, size in rows:
-            if not isinstance(digest, str) or not HASH.fullmatch(digest) or not isinstance(size, int) or not 0 < size <= 20 * 1024 * 1024:
+        cursors = set()
+        for count, (digest, size, cursor, deleted, expense) in enumerate(rows, 1):
+            if count > MAX_ATTACHMENT_REFS:
+                raise MaintenanceError("Too many CAS references.")
+            if (not isinstance(digest, str) or not HASH.fullmatch(digest)
+                    or not isinstance(size, int) or not 0 < size <= MAX_OBJECT_BYTES
+                    or deleted not in (0, 1) or expense is None):
                 raise MaintenanceError("Invalid CAS reference.")
+            if cursor is None:
+                continue
+            if not isinstance(cursor, int) or cursor <= 0 or cursor in cursors:
+                raise MaintenanceError("Invalid CAS cursor.")
+            cursors.add(cursor)
             if digest in objects and objects[digest] != size:
                 raise MaintenanceError("Conflicting sizes for a CAS object.")
             objects[digest] = size
@@ -124,11 +143,30 @@ def object_path(root, digest):
 
 
 def verify_object(path, digest, size):
-    if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
-        raise MaintenanceError("A CAS object is missing or has an invalid size.")
-    with path.open("rb") as file:
-        if hashlib.file_digest(file, "sha256").hexdigest() != digest:
+    with open_regular(path, size) as file:
+        checksum = hashlib.sha256()
+        remaining = size
+        while remaining:
+            chunk = file.read(min(128 * 1024, remaining))
+            if not chunk:
+                raise MaintenanceError("A CAS object changed while being verified.")
+            checksum.update(chunk)
+            remaining -= len(chunk)
+        if file.read(1) or checksum.hexdigest() != digest:
             raise MaintenanceError("A CAS object failed its digest check.")
+
+
+def open_regular(path, maximum):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    file = os.fdopen(fd, "rb")
+    try:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > maximum:
+            raise MaintenanceError("A backup file is not regular or exceeds its size limit.")
+        return file
+    except BaseException:
+        file.close()
+        raise
 
 
 def sync_directory(path):
@@ -144,13 +182,12 @@ def copy_objects(objects, source, destination):
     require_private_directory(destination)
     for digest, size in objects.items():
         target = object_path(destination, digest)
+        target.parent.mkdir(mode=0o700, exist_ok=True)
+        require_private_directory(target.parent)
         if not os.path.lexists(target):
             origin = object_path(source, digest)
-            verify_object(origin, digest, size)
-            target.parent.mkdir(mode=0o700, exist_ok=True)
-            require_private_directory(target.parent)
             with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".keevo-object-") as temporary:
-                with origin.open("rb") as file:
+                with open_regular(origin, size) as file:
                     copied = 0
                     while chunk := file.read(128 * 1024):
                         copied += len(chunk)
@@ -164,8 +201,8 @@ def copy_objects(objects, source, destination):
                     os.link(temporary.name, target)
                 except FileExistsError:
                     pass  # A simultaneous backup installed the same hash.
-                sync_directory(target.parent)
         verify_object(target, digest, size)
+        sync_directory(target.parent)
     sync_directory(destination)
 
 
@@ -173,17 +210,33 @@ def check_objects(snapshot, schema, cas_root, objects=None):
     if objects is None:
         objects = referenced_objects(snapshot, schema)
     manifest = snapshot.with_suffix(".manifest.json")
-    if manifest.exists():
+    if os.path.lexists(manifest):
         expected = {"format": "keevo-cas-manifest-1", "objects": objects}
-        if manifest.is_symlink() or json.loads(manifest.read_text()) != expected:
+        with open_regular(manifest, MAX_MANIFEST_BYTES) as file:
+            content = file.read(MAX_MANIFEST_BYTES + 1)
+        if len(content) > MAX_MANIFEST_BYTES:
+            raise MaintenanceError("The CAS manifest exceeds its size limit.")
+        data = json.loads(content, object_pairs_hook=unique_keys)
+        if data != expected or any(type(size) is not int for size in data["objects"].values()):
             raise MaintenanceError("The CAS manifest does not match the SQLite snapshot.")
+    elif schema == 3 and SNAPSHOT.fullmatch(snapshot.name):
+        raise MaintenanceError("The managed CAS snapshot is missing its manifest.")
     for digest, size in objects.items():
         verify_object(object_path(cas_root, digest), digest, size)
 
 
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise MaintenanceError("The CAS manifest contains duplicate keys.")
+        result[key] = value
+    return result
+
+
 def publish(source, destination, *, target_schema=max(SCHEMAS), reconcile=False, cas_root=None, backup_objects=None):
     require_private_directory(destination.parent)
-    if os.path.lexists(destination):
+    if any(os.path.lexists(f"{destination}{suffix}") for suffix in ("", "-wal", "-shm", "-journal")):
         raise MaintenanceError("Destination already exists. No files were overwritten.")
     with tempfile.TemporaryDirectory(prefix=".keevo-", dir=destination.parent) as workspace:
         temporary = Path(workspace) / "snapshot.sqlite"
@@ -192,10 +245,10 @@ def publish(source, destination, *, target_schema=max(SCHEMAS), reconcile=False,
         objects = referenced_objects(temporary, before.schema)
         if before.schema == 3 and backup_objects is not None:
             copy_objects(objects, cas_root, backup_objects)
-        elif objects:
+        elif reconcile:
             check_objects(source, before.schema, cas_root, objects)
-            if not reconcile:
-                raise MaintenanceError("A CAS snapshot requires an object backup directory.")
+        elif before.schema == 3:
+            raise MaintenanceError("A CAS snapshot requires an object backup directory.")
         if reconcile:
             with closing(sqlite3.connect(temporary, timeout=5)) as db, db:
                 db.execute("PRAGMA foreign_keys=ON")
@@ -212,22 +265,28 @@ def publish(source, destination, *, target_schema=max(SCHEMAS), reconcile=False,
         temporary.chmod(0o600)
         with temporary.open("rb") as file:
             os.fsync(file.fileno())
-        if reconcile and objects:
-            recovered_objects = destination.with_suffix(destination.suffix + ".objects")
-            # A candidate never writes to an existing CAS root.
-            recovered_objects.mkdir(mode=0o700)
-            copy_objects(objects, cas_root, recovered_objects)
-        if before.schema == 3 and backup_objects is not None:
-            manifest = Path(workspace) / "manifest.json"
-            with manifest.open("w") as file:
-                manifest.chmod(0o600)
-                json.dump({"format": "keevo-cas-manifest-1", "objects": objects}, file, sort_keys=True)
-                file.flush()
-                os.fsync(file.fileno())
-            os.link(manifest, destination.with_suffix(".manifest.json"))
-        # Link publishes atomically and fails if a destination appeared in parallel.
-        os.link(temporary, destination)
-        sync_directory(destination.parent)
+        with ExitStack() as rollback:
+            if reconcile and objects:
+                recovered_objects = destination.with_suffix(destination.suffix + ".objects")
+                recovered_objects.mkdir(mode=0o700)
+                rollback.callback(shutil.rmtree, recovered_objects)
+                copy_objects(objects, cas_root, recovered_objects)
+            if before.schema == 3 and backup_objects is not None:
+                manifest = Path(workspace) / "manifest.json"
+                with manifest.open("w") as file:
+                    manifest.chmod(0o600)
+                    json.dump({"format": "keevo-cas-manifest-1", "objects": objects}, file, sort_keys=True)
+                    file.flush()
+                    os.fsync(file.fileno())
+                published_manifest = destination.with_suffix(".manifest.json")
+                os.link(manifest, published_manifest)
+                rollback.callback(published_manifest.unlink)
+            # Make the auxiliaries durable before making the SQLite name visible.
+            sync_directory(destination.parent)
+            os.link(temporary, destination)
+            rollback.callback(destination.unlink)
+            sync_directory(destination.parent)
+            rollback.pop_all()
     return info
 
 
@@ -324,7 +383,7 @@ def main():
         return 0
     except MaintenanceError as failure:
         print(str(failure), file=sys.stderr)
-    except (OSError, sqlite3.Error, UnicodeError, json.JSONDecodeError):
+    except (OSError, sqlite3.Error, ValueError, RecursionError):
         print("Maintenance failed. Check access, free space and the selected SQLite files.", file=sys.stderr)
     return 1
 

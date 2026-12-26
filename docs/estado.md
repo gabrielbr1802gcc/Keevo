@@ -49,6 +49,38 @@ em namespace isolado com loopback passou com 77 testes de core, 112 Android
 e 15 do servidor, incluindo os testes de preparo e restauração. Lint, build
 Dev e installDist também passaram nos mesmos insumos de código.
 
+### Auditoria local 03-cas-audit
+
+A auditoria conferiu a autorização por conjunto, dispositivo e referência,
+a instalação do objeto antes da confirmação no SQLite e a transação Room
+que restaura o Ledger com seus vínculos. Anexos de lançamentos ausentes do
+estado ativo ficam ocultos até a recuperação. O CAS limita a leitura ao
+tamanho anunciado mais um byte, restringe as permissões dos temporários e
+substitui atomicamente cópias locais corrompidas após verificar o original.
+As verificações de cancelamento ocorrem também durante a leitura e antes
+da publicação dos vínculos.
+
+Backups gerenciados do schema 3 exigem manifesto inclusive para um CAS
+vazio. A ferramenta limita a leitura do manifesto, verifica cursores e
+vínculos e remove os auxiliares criados pela tentativa quando uma publicação
+falha. A retenção preserva objetos. Um encerramento abrupto ainda pode
+deixar temporários ou objetos íntegros sem referência. A recuperação gera
+uma cópia separada e continua exigindo a reconciliação descrita no runbook.
+
+Passaram 12 testes da ferramenta Python e 102 testes diretos de JVM
+(77 do core, oito do ZIP e 17 do servidor), todos com dados sintéticos.
+A execução JVM usou `K2JVMCompiler` 2.1.20 e `JUnitCore` 4.13.2 com JDK 17
+e dependências em cache. As duas invocações do Gradle 8.11.1, em cópia dos
+arquivos rastreados, falharam ao abrir o socket local do processo de build.
+A suíte fixa que inclui o teste Room de visibilidade e recuperação segue
+pendente na esteira.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+gradle -p server :core:test test --offline --no-daemon --max-workers=2
+gradle -p android :core:test :app:testDebugUnitTest --offline --no-daemon --max-workers=2
+```
+
 ## Histórico — branch `dev/attachments-cas`
 
 Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas

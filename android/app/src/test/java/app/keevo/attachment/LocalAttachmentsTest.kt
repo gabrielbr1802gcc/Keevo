@@ -89,6 +89,28 @@ class LocalAttachmentsTest {
         } finally { input.delete(); db.close() }
     }
 
+    @Test fun `restoring a ledger without the expense hides its preserved attachment until recovery`() = runBlocking {
+        val db = KeevoDatabase.builder(context, name).build()
+        val input = File.createTempFile("synthetic-document", ".pdf", context.cacheDir)
+        try {
+            val ledger = seed(db)
+            val store = LedgerStore(context, db)
+            val local = LocalAttachments(context, db)
+            input.writeBytes(bytes)
+            val attachment = local.add(expenseId, Uri.fromFile(input), "Sintético.pdf")
+
+            store.restore(ledger.copy(expenses = emptyList()))
+            assertTrue(local.list(expenseId).isEmpty())
+            assertTrue(runCatching { local.openOrRequest(attachment.id) }.exceptionOrNull() is IllegalArgumentException)
+            assertFalse(db.attachments().get(attachment.id)!!.downloadRequested)
+            assertTrue(attachmentFiles(context).verified(attachment.sha256, attachment.size))
+
+            store.restoreRecovery(store.recoverySnapshot())
+            assertEquals(attachment.id, local.list(expenseId).single().row.id)
+            assertArrayEquals(bytes, local.openOrRequest(attachment.id)!!.readBytes())
+        } finally { input.delete(); db.close() }
+    }
+
     @Test fun `Room 5 upgrade preserves financial and sync state while creating empty attachment tables`() = runBlocking {
         val before = KeevoDatabase.builder(context, name).build()
         val initial = seed(before)

@@ -7,12 +7,15 @@ import io.ktor.client.call.body
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.sql.DriverManager
 import java.util.UUID
@@ -175,5 +178,45 @@ class AttachmentTest {
         receive(MAX_ATTACHMENT_BYTES).use { assertEquals(MAX_ATTACHMENT_BYTES, it.size) }
         assertTrue(runCatching { receive(MAX_ATTACHMENT_BYTES + 1) }.exceptionOrNull() is AttachmentLimit)
         assertTrue(root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun `CAS installs private bytes and repairs a damaged local copy without retaining it`() = runBlocking {
+        val root = temp.newFolder()
+        val files = CasFiles(root)
+        val desc = attachment()
+        files.receive(desc.size, bytes.inputStream()::read).use { prepared ->
+            files.install(prepared)
+        }
+        val original = files.objectFile(desc.sha256)
+        val privateMode = PosixFilePermissions.fromString("rw-------")
+        assertEquals(privateMode, Files.getPosixFilePermissions(original.toPath()))
+        original.writeBytes(bytes.copyOf().also { it[it.lastIndex] = 0 })
+        assertFalse(files.verified(desc.sha256, desc.size))
+
+        files.receive(desc.size, bytes.inputStream()::read).use { prepared ->
+            assertThrows(CancellationException::class.java) {
+                files.install(prepared, repairLocalCopy = true) { throw CancellationException("Synthetic cancellation") }
+            }
+            assertFalse(files.verified(desc.sha256, desc.size))
+            files.install(prepared, repairLocalCopy = true)
+        }
+        assertArrayEquals(bytes, original.readBytes())
+        assertEquals(privateMode, Files.getPosixFilePermissions(original.toPath()))
+        assertEquals(listOf(desc.sha256.take(2)), root.list()!!.toList())
+    }
+
+    @Test fun `CAS quota counts canonical bytes and deduplicates verified originals`() = runBlocking {
+        val files = CasFiles(temp.newFolder())
+        files.receive(bytes.size.toLong(), bytes.inputStream()::read).use { prepared ->
+            files.install(prepared, quota = prepared.size)
+            files.install(prepared, quota = prepared.size)
+        }
+        val another = bytes + byteArrayOf(1)
+        files.receive(another.size.toLong(), another.inputStream()::read).use { prepared ->
+            assertThrows(AttachmentLimit::class.java) { files.install(prepared, quota = prepared.size) }
+            assertFalse(files.objectFile(prepared.sha256).exists())
+            files.install(prepared, quota = bytes.size + prepared.size)
+        }
+        assertTrue(files.verified(attachment(another).sha256, another.size.toLong()))
     }
 }

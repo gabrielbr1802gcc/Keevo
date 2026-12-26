@@ -5,6 +5,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -26,13 +27,19 @@ class PreparedAttachment internal constructor(
 class CasFiles(private val root: File) {
     fun objectFile(hash: String): File {
         requireAttachmentHash(hash)
-        return File(File(root, hash.take(2)), hash)
+        val shard = File(root, hash.take(2))
+        for (directory in listOf(root, shard)) {
+            val path = directory.toPath()
+            if (Files.exists(path, NOFOLLOW_LINKS) && !Files.isDirectory(path, NOFOLLOW_LINKS)) throw InvalidAttachment()
+        }
+        return File(shard, hash)
     }
 
     suspend fun receive(limit: Long, read: suspend (ByteArray) -> Int): PreparedAttachment {
         require(limit in 1..MAX_ATTACHMENT_BYTES)
-        check(root.isDirectory || root.mkdirs() || root.isDirectory)
-        val temp = File.createTempFile(".incoming-", ".part", root)
+        Files.createDirectories(root.toPath())
+        if (!Files.isDirectory(root.toPath(), NOFOLLOW_LINKS)) throw InvalidAttachment()
+        val temp = Files.createTempFile(root.toPath(), ".incoming-", ".part").toFile()
         var complete = false
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -60,23 +67,23 @@ class CasFiles(private val root: File) {
     }
 
     fun install(prepared: PreparedAttachment, quota: Long = Long.MAX_VALUE, durable: Boolean = false,
-                repairLocalCopy: Boolean = false): File {
-        if (repairLocalCopy && !verifiedFile(prepared.file, prepared.sha256, prepared.size)) throw InvalidAttachment()
+                repairLocalCopy: Boolean = false, checkActive: () -> Unit = {}): File {
+        checkActive()
         val target = objectFile(prepared.sha256)
-        if (!target.exists()) {
-            if (quota != Long.MAX_VALUE) {
-                val storedBytes = root.walkTopDown().filter { it.isFile && it.name.matches(Regex("[0-9a-f]{64}")) }.sumOf(File::length)
-                if (storedBytes > quota - prepared.size) throw AttachmentLimit()
-            }
+        if (repairLocalCopy && !verifiedFile(prepared.file, prepared.sha256, prepared.size, checkActive)) throw InvalidAttachment()
+        if (!Files.exists(target.toPath(), NOFOLLOW_LINKS)) {
+            if (prepared.size > quota) throw AttachmentLimit()
+            if (quota != Long.MAX_VALUE) checkQuota(quota - prepared.size, checkActive)
             val parent = target.parentFile!!
-            check(parent.isDirectory || parent.mkdirs() || parent.isDirectory)
+            Files.createDirectories(parent.toPath())
+            checkActive()
             try { Files.createLink(target.toPath(), prepared.file.toPath()) }
             catch (_: java.nio.file.FileAlreadyExistsException) { /* Parallel install of an immutable object. */ }
         }
-        if (!verified(prepared.sha256, prepared.size)) {
+        if (!verifiedFile(target, prepared.sha256, prepared.size, checkActive)) {
             if (!repairLocalCopy) throw InvalidAttachment()
-            val quarantine = File(root, ".corrupt-${java.util.UUID.randomUUID()}")
-            Files.createLink(quarantine.toPath(), target.toPath())
+            if (!Files.isRegularFile(target.toPath(), NOFOLLOW_LINKS)) throw InvalidAttachment()
+            checkActive()
             val replacement = File(root, ".repair-${java.util.UUID.randomUUID()}").toPath()
             Files.createLink(replacement, prepared.file.toPath())
             try { Files.move(replacement, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
@@ -89,24 +96,56 @@ class CasFiles(private val root: File) {
         return target
     }
 
-    fun verified(hash: String, size: Long): Boolean = verifiedFile(objectFile(hash), hash, size)
+    fun verified(hash: String, size: Long, checkActive: () -> Unit = {}): Boolean =
+        size in 1..MAX_ATTACHMENT_BYTES && verifiedFile(objectFile(hash), hash, size, checkActive)
 
-    private fun verifiedFile(file: File, hash: String, size: Long): Boolean {
-        if (!Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) || file.length() != size) return false
+    private fun verifiedFile(file: File, hash: String, size: Long, checkActive: () -> Unit): Boolean {
+        val path = file.toPath()
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS) || Files.size(path) != size) return false
         val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
+        Files.newInputStream(path, NOFOLLOW_LINKS).use { input ->
             val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
+            var remaining = size
+            while (remaining > 0) {
+                checkActive()
+                val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                if (count < 0) return false
                 digest.update(buffer, 0, count)
+                remaining -= count
             }
+            if (input.read() != -1) return false
         }
         return digest.digest().hex() == hash
     }
 
+    private fun checkQuota(available: Long, checkActive: () -> Unit) {
+        var remaining = available
+        Files.newDirectoryStream(root.toPath()) { shardName.matches(it.fileName.toString()) }.use { shards ->
+            for (shard in shards) {
+                if (!Files.isDirectory(shard, NOFOLLOW_LINKS)) throw InvalidAttachment()
+                val prefix = shard.fileName.toString()
+                Files.newDirectoryStream(shard) { candidate ->
+                    val name = candidate.fileName.toString()
+                    name.startsWith(prefix) && objectHash.matches(name)
+                }.use { objects ->
+                    for (file in objects) {
+                        checkActive()
+                        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) throw InvalidAttachment()
+                        remaining -= Files.size(file)
+                        if (remaining < 0) throw AttachmentLimit()
+                    }
+                }
+            }
+        }
+    }
+
     private fun syncDirectory(file: File) {
         FileChannel.open(file.toPath(), StandardOpenOption.READ).use { it.force(true) }
+    }
+
+    private companion object {
+        val shardName = Regex("[0-9a-f]{2}")
+        val objectHash = Regex("[0-9a-f]{64}")
     }
 }
 

@@ -29,6 +29,9 @@ restrito e copia os bytes originais para o diretório privado. Os arquivos não
 passam por recompressão. A lista usa miniaturas reduzidas em memória. Para abrir
 o original em outro app, Keevo concede leitura somente daquela URI, sob ação
 explícita. O app não solicita acesso amplo a fotos, armazenamento ou câmera.
+Quando o lançamento deixa de estar ativo, o app oculta seus anexos e preserva
+os vínculos e originais para recuperação. O download e a restauração podem
+substituir atomicamente uma cópia local corrompida com os bytes verificados.
 [TakePicture](https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.TakePicture) ·
 [OpenDocument](https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.OpenDocument) ·
 [FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider)
@@ -83,6 +86,10 @@ a API financeira continua disponível e a extensão fica desativada.
 `KEEVO_CAS_MAX_BYTES` define a cota de objetos duráveis, com padrão de 1 GiB.
 Arquivos temporários de uploads em andamento ocupam espaço adicional.
 O banco admite até 10 mil registros de estágio, referências e tombstones.
+Os temporários do CAS e os objetos publicados a partir deles têm acesso
+restrito ao usuário do serviço. A verificação do objeto lê até seu tamanho
+declarado mais um byte. A cota contabiliza arquivos nos caminhos canônicos
+do CAS e recusa diretórios de fragmento que sejam links simbólicos.
 
 Exclusão de referência, retenção e reconciliação não coletam objetos. A
 remoção física futura precisará revalidar referências ativas, estágios

@@ -7,6 +7,8 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -82,11 +84,17 @@ internal fun Route.attachmentRoutes(store: SyncStore, service: AttachmentService
                         }
                         val body = call.receiveChannel()
                         withTimeoutOrNull(60_000) {
-                            service.files.receive(expected.size) { body.readAvailable(it, 0, it.size) }.use {
+                            val job = currentCoroutineContext()
+                            service.files.receive(expected.size) { buffer ->
+                                job.ensureActive()
+                                body.readAvailable(buffer, 0, buffer.size)
+                            }.use {
                                 it.verify(expected)
+                                job.ensureActive()
                                 store.confirmAttachment(dataset, token, id) { actual ->
                                     it.verify(actual)
-                                    service.files.install(it, service.quota, durable = true)
+                                    service.files.install(it, service.quota, durable = true, checkActive = { job.ensureActive() })
+                                    job.ensureActive()
                                 }
                             }
                         } ?: throw AttachmentTimeout()
@@ -102,8 +110,9 @@ internal fun Route.attachmentRoutes(store: SyncStore, service: AttachmentService
                 val token = call.token()
                 service.download {
                     val file = withContext(Dispatchers.IO) {
+                        val job = currentCoroutineContext()
                         val attachment = store.readAttachment(dataset, token, id)
-                        if (!service.files.verified(attachment.sha256, attachment.size)) throw AttachmentMissing()
+                        if (!service.files.verified(attachment.sha256, attachment.size) { job.ensureActive() }) throw AttachmentMissing()
                         service.files.objectFile(attachment.sha256)
                     }
                     call.response.headers.append(HttpHeaders.CacheControl, "no-store")

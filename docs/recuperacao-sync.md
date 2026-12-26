@@ -41,10 +41,13 @@ backend continuam necessários para verificar o conteúdo financeiro.
 
 Passe `--cas-root ./cas` ao comando `backup` quando o servidor tiver anexos.
 Os objetos são copiados incrementalmente para `./snapshots/objects`. Cada
-snapshot do schema 3 recebe um manifesto com hash e tamanho das referências
-confirmadas. `verify`, `rehearse` e `prepare-recovery` buscam os objetos em
+snapshot do schema 3 recebe um manifesto de até 1 MiB com hash e tamanho
+dos objetos confirmados. Preserve o nome gerado e o manifesto ao mover
+uma geração. A verificação, a recuperação e a retenção exigem o manifesto
+de uma geração com nome gerenciado, inclusive quando a lista de objetos
+está vazia. `verify`, `rehearse` e `prepare-recovery` buscam os objetos em
 `objects` ao lado do snapshot. Para outra origem privada, passe
-`--cas-root DIRETORIO`. A retenção dos snapshots nunca remove os objetos CAS.
+`--cas-root DIRETORIO`. A retenção preserva os objetos CAS.
 
 ## Ensaio isolado e atualização
 
@@ -59,8 +62,12 @@ caminho novo**, para inspeção manual. Quando há anexos confirmados, o candida
 separado em `candidato.sqlite.objects`. Na ativação autorizada, configure
 `KEEVO_CAS_ROOT` para esse diretório. As duas operações trocam a identidade do
 conjunto, revogam todos os dispositivos e removem convites na cópia. Preservam
-lotes, registros, cursores e recibos. Nenhuma delas inicia a API ou sobrescreve
-um arquivo existente.
+lotes, registros, cursores e recibos. Use `--cas-root ./isolado/candidato.sqlite.objects`
+ao verificar o candidato com anexos. A publicação recusa um destino com
+arquivos auxiliares SQLite existentes e limpa os auxiliares criados pela
+tentativa se ocorrer um erro. Um encerramento abrupto do processo pode deixar
+um diretório ou manifesto parcial para inspeção. O utilitário deixa a API
+desligada e preserva arquivos preexistentes.
 
 Para atualizar, ensaie primeiro em uma cópia isolada. Rode o binário pretendido
 contra o caminho isolado para verificar a abertura e eventual migração, com

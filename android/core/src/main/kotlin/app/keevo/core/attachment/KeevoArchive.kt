@@ -56,7 +56,7 @@ class PreparedArchive internal constructor(
     fun installObjects(destination: CasFiles, checkActive: () -> Unit = {}) {
         for (obj in objects) {
             checkActive()
-            destination.install(obj, durable = true, repairLocalCopy = true)
+            destination.install(obj, durable = true, repairLocalCopy = true, checkActive = checkActive)
         }
     }
 
@@ -67,9 +67,11 @@ object KeevoArchive {
     /** The output should be a temporary document until this method finishes successfully. */
     fun write(output: OutputStream, ledger: Ledger, attachments: List<Attachment>, files: CasFiles,
               checkActive: () -> Unit = {}) {
+        checkActive()
         val objects = validateReferences(ledger, attachments)
         val types = attachments.associate { it.sha256 to canonicalMime(it.mime) }
         val sources = objects.associate { blob ->
+            checkActive()
             val file = files.objectFile(blob.sha256)
             require(Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && file.length() == blob.size) {
                 "Faltam originais ou há anexos danificados. Confira os anexos antes de exportar o backup completo."
@@ -81,6 +83,7 @@ object KeevoArchive {
         val manifest = ArchiveManifest(FORMAT, VERSION, ArchiveBlob(digest().digest(financial).hex(), financial.size.toLong()), attachments, objects)
         val manifestBytes = archiveJson.encodeToString(manifest).encodeToByteArray()
         require(manifestBytes.size <= MAX_MANIFEST_BYTES) { "O manifesto excede 16 MiB." }
+        checkActive()
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST))
             zip.write(manifestBytes)
@@ -101,6 +104,7 @@ object KeevoArchive {
                 zip.closeEntry()
             }
         }
+        checkActive()
     }
 
     suspend fun prepare(input: InputStream, scratch: File, checkActive: () -> Unit = {}): PreparedArchive {
@@ -115,6 +119,7 @@ object KeevoArchive {
             }
             val count = checkDirectory(file)
             val result = ZipFile(file).use { zip -> read(zip, count, directory, checkActive) }
+            checkActive()
             if (!file.delete()) throw java.io.IOException("Não foi possível liberar a cópia temporária do ZIP.")
             ready = true
             return result
@@ -131,6 +136,7 @@ object KeevoArchive {
         val entries = mutableMapOf<String, ZipEntry>()
         val iterator = zip.entries()
         while (iterator.hasMoreElements()) {
+            checkActive()
             val entry = iterator.nextElement()
             require(entry.name == MANIFEST || entry.name == LEDGER || objectName.matches(entry.name)) {
                 "O backup contém um caminho interno inesperado."
@@ -151,6 +157,7 @@ object KeevoArchive {
             "O JSON financeiro não corresponde ao manifesto."
         }
         val ledger = Backups.decode(financial.decodeToString(throwOnInvalidSequence = true))
+        checkActive()
         val expected = validateReferences(ledger, manifest.attachments)
         require(manifest.objects.sortedBy(ArchiveBlob::sha256) == expected) { "O manifesto contém objetos duplicados, ausentes ou inconsistentes." }
         require(entries.keys == expected.mapTo(mutableSetOf(MANIFEST, LEDGER)) { nameOf(it.sha256) }) {

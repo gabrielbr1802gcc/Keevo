@@ -2,12 +2,14 @@ package app.keevo.attachment
 
 import app.keevo.core.*
 import app.keevo.core.attachment.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -168,6 +170,22 @@ class KeevoArchiveTest {
             prepared.installObjects(target)
             assertEquals(refs, prepared.attachments)
             assertTrue(refs.all { target.verified(it.sha256, it.size) })
+        }
+    }
+
+    @Test fun `cancelling an empty archive write before the document handoff reports cancellation`() {
+        val files = CasFiles(folder.newFolder())
+        var wroteBytes = false
+        val output = object : ByteArrayOutputStream() {
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                super.write(bytes, offset, length)
+                wroteBytes = true
+            }
+        }
+        assertThrows(CancellationException::class.java) {
+            KeevoArchive.write(output, ledger, emptyList(), files) {
+                if (wroteBytes) throw CancellationException("Synthetic cancellation")
+            }
         }
     }
 
