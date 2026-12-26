@@ -8,7 +8,10 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import app.keevo.core.sync.*
+import app.keevo.core.attachment.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -25,6 +28,9 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.Response
+import java.io.File
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.TlsVersion
@@ -140,7 +146,59 @@ internal class SyncTransport(
         return SyncPermissions.parse(result.permissions)
     }
 
+    private fun attachmentPath(profile: PairResult): String {
+        requireAttachmentId(profile.datasetId)
+        return "/v1/datasets/${profile.datasetId}/$ATTACHMENT_API"
+    }
+
+    suspend fun attachmentPage(profile: PairResult, after: Long): AttachmentPage? = try {
+        request("${attachmentPath(profile)}?after=$after", profile.token, responseLimit = 256 * 1024)
+    } catch (failure: SyncHttpFailure) {
+        if (failure.status !in listOf(404, 405)) throw failure
+        null
+    }
+
+    suspend fun stageAttachment(profile: PairResult, value: Attachment): AttachmentStage =
+        request(attachmentPath(profile), profile.token, syncJson.encodeToString(value), responseLimit = 1024)
+
+    suspend fun uploadAttachment(profile: PairResult, value: Attachment, file: File) = withContext(Dispatchers.IO) {
+        requireAttachmentId(value.id)
+        val req = requestBuilder("${attachmentPath(profile)}/${value.id}/object")
+            .header("Authorization", "Bearer ${profile.token}")
+            .put(file.asRequestBody("application/octet-stream".toMediaType())).build()
+        val call = client.newCall(req).also { it.timeout().timeout(65, TimeUnit.SECONDS) }
+        call.execute().use { response ->
+            if (response.code != 200) throw response.failure()
+            val bytes = response.body?.byteStream()?.readSyncBytes(1024) ?: throw IOException("Resposta vazia.")
+            require(syncJson.decodeFromString<AttachmentStage>(bytes.decodeToString()).confirmed)
+        }
+    }
+
+    suspend fun downloadAttachment(profile: PairResult, value: Attachment, files: CasFiles) = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
+        requireAttachmentId(value.id)
+        val req = requestBuilder("${attachmentPath(profile)}/${value.id}/object")
+            .header("Authorization", "Bearer ${profile.token}").header("Accept", "application/octet-stream").build()
+        val call = client.newCall(req).also { it.timeout().timeout(65, TimeUnit.SECONDS) }
+        call.execute().use { response ->
+            if (response.code != 200) throw response.failure()
+            val body = response.body ?: throw IOException("Resposta vazia.")
+            body.contentLength().takeIf { it != -1L }?.let { if (it != value.size) throw InvalidAttachment() }
+            val input = body.byteStream()
+            files.receive(value.size) { buffer -> job.ensureActive(); input.read(buffer) }.use {
+                it.verify(value)
+                files.install(it, repairLocalCopy = true, checkActive = { job.ensureActive() })
+            }
+        }
+    }
+
+    suspend fun deleteAttachment(profile: PairResult, id: String) {
+        requireAttachmentId(id)
+        request<AttachmentStage>("${attachmentPath(profile)}/$id?revision=1", profile.token, responseLimit = 1024, delete = true)
+    }
+
     override fun close() { client.connectionPool.evictAll() }
+    fun cancelInFlight() { client.dispatcher.cancelAll() }
 
     private fun requestBuilder(path: String): Request.Builder {
         val destination = base.resolve(path)
@@ -149,9 +207,10 @@ internal class SyncTransport(
     }
 
     private suspend inline fun <reified T> request(path: String, token: String? = null, body: String? = null,
-        responseLimit: Int = SYNC_MAX_BYTES + 4096): T = withContext(Dispatchers.IO) {
+        responseLimit: Int = SYNC_MAX_BYTES + 4096, delete: Boolean = false): T = withContext(Dispatchers.IO) {
         val request = requestBuilder(path).apply {
             if (token != null) header("Authorization", "Bearer $token")
+            if (delete) delete()
             if (body != null) {
                 val bytes = body.encodeToByteArray()
                 require(bytes.size <= SYNC_MAX_BYTES)
@@ -159,21 +218,23 @@ internal class SyncTransport(
             }
         }.build()
         client.newCall(request).execute().use { response ->
-            if (response.code != 200) {
-                val errorBody = response.body?.byteStream()?.let {
-                    val limit = if (response.code == 409) SYNC_MAX_BYTES else 16 * 1024
-                    runCatching { it.readSyncBytes(limit).decodeToString(throwOnInvalidSequence = true) }.getOrNull()
-                }
-                val code = errorBody?.let { runCatching { syncJson.decodeFromString<SyncError>(it).code }.getOrNull() }
-                val revisionConflict = response.code == 409 && body != null && code == null && errorBody?.let {
-                    runCatching { syncJson.decodeFromString<ConflictResult>(it) }.isSuccess
-                } == true
-                val granted = response.header(SYNC_PERMISSIONS_HEADER)?.let { runCatching { SyncPermissions.parse(it) }.getOrNull() }
-                throw SyncHttpFailure(response.code, code, granted, revisionConflict)
-            }
+            if (response.code != 200) throw response.failure(revisionPush = body != null && path.endsWith("/push"))
             val bytes = response.body?.byteStream()?.readSyncBytes(responseLimit) ?: throw IOException("Resposta vazia.")
             syncJson.decodeFromString(bytes.decodeToString(throwOnInvalidSequence = true))
         }
+    }
+
+    private fun Response.failure(revisionPush: Boolean = false): SyncHttpFailure {
+        val errorBody = body?.byteStream()?.let {
+            val limit = if (code == 409 && revisionPush) SYNC_MAX_BYTES else 16 * 1024
+            runCatching { it.readSyncBytes(limit).decodeToString(throwOnInvalidSequence = true) }.getOrNull()
+        }
+        val reason = errorBody?.let { runCatching { syncJson.decodeFromString<SyncError>(it).code }.getOrNull() }
+        val conflict = code == 409 && revisionPush && reason == null && errorBody?.let {
+            runCatching { syncJson.decodeFromString<ConflictResult>(it) }.isSuccess
+        } == true
+        val granted = header(SYNC_PERMISSIONS_HEADER)?.let { runCatching { SyncPermissions.parse(it) }.getOrNull() }
+        return SyncHttpFailure(code, reason, granted, conflict)
     }
 
     companion object {

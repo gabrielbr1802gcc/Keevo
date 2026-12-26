@@ -20,6 +20,25 @@ class MainActivityTest {
         override fun before() { androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().deleteDatabase("keevo.db") }
     }
     @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain.outerRule(cleanData).around(compose)
+
+    @Test fun `backup choices show the scope and privacy warning for each format`() {
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Ajustes").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Dados e privacidade"))
+        compose.onNodeWithText("Dados e privacidade").performClick()
+
+        compose.onNodeWithText("Restaurar backup completo").assertIsEnabled()
+        compose.onNodeWithText("Exportar backup completo").performClick()
+        compose.onNodeWithText("O ZIP inclui o histórico e os anexos. O arquivo não é criptografado.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performClick()
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Restaurar JSON financeiro"))
+        compose.onNodeWithText("Restaurar JSON financeiro").assertIsEnabled()
+        compose.onNodeWithText("Exportar JSON financeiro").performClick()
+        compose.onNodeWithText("O JSON inclui seu histórico financeiro, sem os anexos. O arquivo não é criptografado.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performClick()
+    }
+
     @Test fun `opens persisted context and saves household purchase offline`() {
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Adicionar lançamento").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Alterar entre Carro e Despesas").performClick()

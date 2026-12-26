@@ -27,7 +27,7 @@ import app.keevo.core.sync.SyncPermissions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit, onDrivvo: () -> Unit = {}, onDrivvoJson: () -> Unit = {}, initialPage: String = "", onExit: (() -> Unit)? = null) {
+@Composable fun SettingsScreen(ledger: Ledger, vm: KeevoViewModel, onExport: () -> Unit, onImport: () -> Unit, onDrivvo: () -> Unit = {}, onDrivvoJson: () -> Unit = {}, initialPage: String = "", onExit: (() -> Unit)? = null, onExportArchive: () -> Unit = {}, onImportArchive: () -> Unit = {}) {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialPage) }
     LaunchedEffect(initialPage) { if (initialPage.isNotEmpty()) page = initialPage }
     var vehicleForm by remember { mutableStateOf(false) }; var vehicle by remember { mutableStateOf<Vehicle?>(null) }
@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
     val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre", "sync" to "Sincronização privada")
     val sync by vm.sync.collectAsStateWithLifecycle()
     val showSyncDiagnostic by vm.showSyncDiagnostic.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
     val access = sync?.editPermissions() ?: SyncPermissions.ALL
     val canCreate = DevicePermission.CREATE in access
     val canUpdate = DevicePermission.UPDATE in access
@@ -122,11 +123,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                     if (showSyncDiagnostic) item("sync-diagnostic") { SyncDiagnosticPanel(vm) }
                 }
                 "data" -> {
-                    item { Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exportar backup JSON Keevo") } }
-                    item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup JSON Keevo") } }
+                    val canRestore = !busy && sync == null
+                    if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (sync != null) item { Text(RESTORE_PAIRED_WARNING, style = MaterialTheme.typography.bodySmall) }
+                    item { Button(enabled = !busy, onClick = onExportArchive, modifier = Modifier.fillMaxWidth()) { Text("Exportar backup completo") } }
+                    item { OutlinedButton(enabled = canRestore, onClick = onImportArchive, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup completo") } }
+                    item { Text("O backup completo inclui os anexos. Baixe os originais remotos antes de exportar.", style = MaterialTheme.typography.bodySmall) }
+                    item { OutlinedButton(enabled = !busy, onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exportar JSON financeiro") } }
+                    item { OutlinedButton(enabled = canRestore, onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar JSON financeiro") } }
+                    item { Text("O JSON tradicional não inclui os anexos.", style = MaterialTheme.typography.bodySmall) }
                     item { OutlinedButton(enabled = canCreate, onClick = onDrivvo, modifier = Modifier.fillMaxWidth()) { Text("Importar CSV do Drivvo") } }
                     item { OutlinedButton(enabled = canCreate, onClick = onDrivvoJson, modifier = Modifier.fillMaxWidth()) { Text("Importar JSON do Drivvo") } }
-                    item { TextButton(onClick = vm::previewRecovery) { Text("Recuperar estado anterior à restauração") } }
+                    item { TextButton(enabled = canRestore, onClick = vm::previewRecovery) { Text("Recuperar estado anterior à restauração") } }
                     item { Text("Arquivos são processados neste aparelho. A sincronização é opcional e não há telemetria. Backups não são criptografados pelo Keevo. Exportação CSV ainda não disponível.", style = MaterialTheme.typography.bodySmall) }
                 }
                 "reminders" -> {

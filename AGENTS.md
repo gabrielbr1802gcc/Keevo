@@ -4,17 +4,24 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
-Entrega 0.4.0-rc.3 com base funcional em `db2ebb9`. Manter o app
+Etapa atual: integração local de anexos e backup completo em
+`dev/cas-integration`, a partir da RC.3 (`664c474`). Manter o app
 offline por padrão, os IDs e centavos do core e a leitura de backups lógicos 1–4.
-Room 5 acrescenta diagnóstico local e a página de conflito à sessão existente. Usar HTTPS
+Room 7 acrescenta o snapshot de vínculos para recuperação. Usar HTTPS
 com validação de cadeia e nome, segredos externos e testes sintéticos.
 
 Preservar as releases existentes, `app.keevo` e a variante `app.keevo.dev`.
-Publicar a pré-release e integrar à `main` após validação e auditoria.
-Preservar as branches de desenvolvimento e o servidor em produção.
+Trabalhar somente na branch de integração e em ambientes de teste isolados.
+Preservar as branches anteriores, `main`, as releases e o Debian de produção.
 O diagnóstico detalhado é opcional e sua visibilidade pertence ao aparelho.
-Ferramentas de recuperação só produzem candidatos separados, com reconciliação
-explícita antes de servir clientes.
+A extensão CAS preserva a API financeira v1. Arquivos originais
+ficam fora do SQLite. Ferramentas de recuperação só produzem candidatos
+separados, com reconciliação explícita antes de servir clientes. A retenção
+de snapshots não remove objetos CAS.
+
+O ZIP portátil valida manifestos, caminhos, limites, hashes e referências
+antes da prévia. Originais verificados ficam no CAS e o Ledger e seus vínculos
+entram em vigor em uma transação. O JSON financeiro continua independente.
 
 O app Android e a distribuição instalável já existem. Consulte docs/estado.md para verificações e limitações reais. A exportação CSV permanece futura. A sincronização desta branch continua em validação para implantação privada. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
 

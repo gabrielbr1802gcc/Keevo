@@ -1,4 +1,210 @@
-# Estado — Keevo 0.4.0-rc.3
+# Estado — integração local CAS
+
+A branch `dev/cas-integration` parte de `664c474` e incorpora a linha de
+anexos e backup portátil com os commits originais. A interface de
+sincronização conserva o diagnóstico opcional da RC.3, a rolagem própria
+da tela e o agendamento manual sem o indicador geral de carregamento.
+A opção de baixar anexos pelo Wi-Fi fica abaixo dos controles da tela.
+
+Room usa o schema 7 e o servidor usa SQLite 3. A API financeira continua
+na versão 1. Consulte o [guia de atualização e validação](integracao-cas.md).
+
+## Histórico — branch `dev/full-archive`
+
+Base `dc09e69`. O backup completo ZIP valida o manifesto v1, o JSON
+financeiro, os caminhos, a deduplicação, os tamanhos e os hashes antes
+da prévia. A confirmação substitui o Ledger e os vínculos dos anexos
+em uma transação Room. O JSON tradicional continua disponível e preserva
+os anexos já existentes no aparelho.
+
+Room 7 acrescenta o snapshot de referências de recuperação. A migração
+mantém os formatos financeiros e o armazenamento CAS existentes. A
+instalação offline recupera arquivos e histórico sem credenciais ou
+servidor. Arquivos grandes usam streaming e espaço temporário privado.
+O backend, o protocolo financeiro, a publicação e a instalação em
+produção permanecem na revisão anterior.
+
+Os 210 testes passaram com dados sintéticos, sendo 77 do core, 110 do
+Android, 15 do backend e oito das ferramentas. Foram verificados ZIP de
+aproximadamente 48 MiB, deduplicação, caminhos inválidos, objetos ausentes,
+arquivos corrompidos e interrupção da restauração com rollback. A validação
+usou JVM, Robolectric e arquivos locais. Não houve ensaio em aparelho físico.
+As builds debug e release e a distribuição local do backend passaram.
+O lint ficou sem erros, com nove avisos preexistentes. A inspeção dos APKs
+confirmou as permissões da RC pública e não encontrou fixtures, segredos
+ou novos endpoints privados.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+./android/gradlew -p server test :core:test installDist --offline --no-daemon
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+```
+
+[Formato, limites e recuperação](backup-completo.md)
+
+### Revisão local da tarefa 02-portable-archive
+
+A revisão sobre `26be2ea` preservou o manifesto v1, o JSON financeiro 1–4,
+o SHA-256 padrão e a transação Room 7. A área privada de preparo agora é
+liberada no primeiro uso de backup completo após o reinício do processo.
+A interface informa o requisito de desvinculação antes da restauração e
+mantém o aviso de privacidade para as duas opções de exportação.
+
+Passaram 84 testes sintéticos de JVM, sendo 77 do core e sete do ZIP portátil,
+com `K2JVMCompiler` 2.1.20 e `JUnitCore` 4.13.2 executados diretamente no JDK 17.
+Também passaram os oito testes de `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v`.
+Em uma cópia só com arquivos rastreados, `gradle -p server :core:test test --offline --no-daemon --max-workers=2`
+parou ao abrir o socket local do processo Gradle. A validação complementar
+em namespace isolado com loopback passou com 77 testes de core, 112 Android
+e 15 do servidor, incluindo os testes de preparo e restauração. Lint, build
+Dev e installDist também passaram nos mesmos insumos de código.
+
+### Auditoria local 03-cas-audit
+
+A auditoria conferiu a autorização por conjunto, dispositivo e referência,
+a instalação do objeto antes da confirmação no SQLite e a transação Room
+que restaura o Ledger com seus vínculos. Anexos de lançamentos ausentes do
+estado ativo ficam ocultos até a recuperação. O CAS limita a leitura ao
+tamanho anunciado mais um byte, restringe as permissões dos temporários e
+substitui atomicamente cópias locais corrompidas após verificar o original.
+As verificações de cancelamento ocorrem também durante a leitura e antes
+da publicação dos vínculos.
+
+Backups gerenciados do schema 3 exigem manifesto inclusive para um CAS
+vazio. A ferramenta limita a leitura do manifesto, verifica cursores e
+vínculos e remove os auxiliares criados pela tentativa quando uma publicação
+falha. A retenção preserva objetos. Um encerramento abrupto ainda pode
+deixar temporários ou objetos íntegros sem referência. A recuperação gera
+uma cópia separada e continua exigindo a reconciliação descrita no runbook.
+
+Passaram 12 testes da ferramenta Python e 102 testes diretos de JVM
+(77 do core, oito do ZIP e 17 do servidor), todos com dados sintéticos.
+A execução JVM usou `K2JVMCompiler` 2.1.20 e `JUnitCore` 4.13.2 com JDK 17
+e dependências em cache. As primeiras invocações do Gradle 8.11.1 falharam ao
+abrir o socket local do processo de build. A execução complementar em
+namespace isolado com loopback passou com 77 testes de core, 114 Android e
+17 do servidor, incluindo visibilidade de anexos e recuperação no Room.
+Lint, build Dev e installDist também passaram.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+gradle -p server :core:test test --offline --no-daemon --max-workers=2
+gradle -p android :core:test :app:testDebugUnitTest --offline --no-daemon --max-workers=2
+```
+
+### Validação local 04-compatibility
+
+As classes de migração foram executadas em SQLite JDBC 3.51.3.0 com um
+adaptador temporário para a interface de banco do Android. Cada passo de
+Room 1 a 7 foi comparado com o schema versionado de destino, incluindo
+colunas, índices e chaves estrangeiras. Também foram exercitadas atualizações
+até 7 a partir de bancos preenchidos criados com os schemas físicos 2 a 6.
+As verificações de integridade e de chaves estrangeiras passaram. As
+atualizações preservaram as linhas dos snapshots financeiros, cursores,
+permissões, bytes pendentes, tombstones e referências de anexos presentes
+em cada versão.
+
+A fixture histórica `keevo-v1.json` e os documentos sintéticos dos formatos
+2 a 4 preservaram os IDs, as moedas e os centavos de cada lançamento após a
+migração e na leitura do JSON reexportado. Os filtros por período e espaço,
+os agrupamentos financeiros, a distribuição por procedimento e os
+intervalos de consumo produziram resultados iguais antes e depois.
+
+Passaram 77 testes do core, oito do ZIP e 17 do servidor por execução direta
+com `K2JVMCompiler` 2.1.20 e `JUnitCore` 4.13.2 no JDK 17. Os testes do
+servidor cobriram as migrações SQLite 1 → 2 → 3, a API financeira v1,
+repetições idempotentes, revisões e exclusões. Passaram também os 12 testes
+Python de backup. Nenhuma regressão foi identificada nessas verificações.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+gradle -p android :core:test :app:testDebugUnitTest --offline --no-daemon --max-workers=2
+gradle -p server :core:test test --offline --no-daemon --max-workers=2
+```
+
+As primeiras suítes Gradle pararam antes dos testes ao abrir o socket local
+do processo de build (`Operation not permitted`). A validação complementar em
+namespace com loopback, Gradle 8.11.1 e JDK 17 passou com 77 testes de core,
+114 Android e 17 do servidor, além de lint, build Dev e installDist. Os
+ensaios JDBC verificaram o SQL das migrações e os testes Robolectric
+exercitaram o Room e o caminho de restauração. A instalação e a atualização
+da versão com arquivos portáteis ficam pendentes em aparelho ou emulador.
+
+### Benchmark local 05-benchmark-100k
+
+Um aquecimento e três repetições verificaram a exportação, abertura,
+consultas e recuperação SQLite/CAS com exatamente 100.000 lançamentos
+sintéticos. Em `tmpfs`, exportar teve mediana de 171,812 ms e preparar um
+candidato isolado teve mediana de 251,840 ms. Todas as rodadas preservaram
+os lançamentos, os centavos e as referências. O perfil, os comandos e os
+limites estão no [relatório do benchmark](benchmark-100k.md).
+
+### Auditoria local 06-performance
+
+O utilitário SQLite/CAS verifica a cópia temporária antes de publicar um
+objeto novo e verifica o destino quando reutiliza um objeto. No perfil de
+100.000 lançamentos com 80 MiB em originais sintéticos, a mediana de exportação
+caiu de 296,200 para 242,661 ms e a de preparação do candidato isolado caiu de
+423,805 para 314,166 ms. Os 13 testes Python passaram. O perfil menor, as
+verificações de integridade, o espaço necessário e a revisão por leitura de
+código do caminho Android offline estão no [relatório](benchmark-100k.md#performance-comparison).
+
+### Documentação técnica local 07-technical-docs
+
+Os 13 testes Python passaram e os dois perfis sintéticos de 100.000
+lançamentos preservaram os centavos e os vínculos. A documentação distingue
+o ZIP portátil da recuperação no servidor e registra a execução com os
+perfis de 1 MiB e 80 MiB. [Guia técnico](backup-completo.md) ·
+[Medições e reprodução](benchmark-100k.md#observed-results)
+
+## Histórico — branch `dev/attachments-cas`
+
+Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas
+separadas dos lançamentos. A extensão `attachments-v1` do servidor usa
+SQLite 3 para as referências e um CAS privado para os originais. O cliente
+financeiro v1 continua compatível. O backend anterior requer seu schema
+correspondente para rollback.
+
+O clipe fica no editor de lançamentos salvos. Arquivos existentes e captura
+usam seletores nativos, sem novas permissões de câmera ou armazenamento.
+Os arquivos podem ser abertos offline e o download pode ser solicitado por
+anexo ou ativado para a rede Wi-Fi selecionada. A fila permanece disponível
+em servidor legado e após falhas de transferência. Referências são
+vinculadas ao conjunto para evitar reenvio automático a outro servidor.
+
+Na recuperação, o utilitário valida o snapshot SQLite, seu manifesto e
+os objetos referenciados. Gerações de backup compartilham objetos imutáveis
+e não acionam coleta destrutiva. A exportação completa com anexos está
+projetada. O importador e exportador JSON financeiro continuam compatíveis.
+
+O módulo inicial reinicia transferências interrompidas desde o começo.
+Limites de disco, ativação no Debian e validação da câmera e do visualizador
+em aparelho físico ainda dependem do ambiente de destino. Testes desta
+branch usam somente dados sintéticos. Produção, releases e `main` ficam
+fora do escopo desta entrega.
+
+Passaram 77 testes do core, 99 do Android, 15 do backend e oito das
+ferramentas de backup. Os casos incluem duplicação, limite de 20 MiB,
+hash inválido, interrupção, autorização antes da confirmação,
+incompatibilidade de schema, reabertura, rede HTTPS em loopback e cópia
+isolada com objetos corrompidos recusados.
+
+As builds Android debug e release e a distribuição do backend passaram.
+O lint ficou sem erros, com nove avisos, incluindo uma sugestão de KTX para
+preferências de download. Os APKs mantêm as permissões da RC pública. A
+inspeção local não encontrou fixtures, segredos ou novos endpoints privados.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+./android/gradlew -p server test :core:test installDist --offline --no-daemon
+./android/gradlew -p android :core:test :app:testDebugUnitTest --offline --no-daemon
+./android/gradlew -p android :app:lintDebug :app:lintVitalRelease :app:assembleDebug :app:assembleRelease --offline --no-daemon
+```
+
+[Contrato CAS e exportação futura](anexos-cas.md) · [Runbook de recuperação](recuperacao-sync.md)
+
+## Histórico — Keevo 0.4.0-rc.3
 
 Base funcional `db2ebb9`. O Android grava no Room 5 o último ciclo concluído, a
 categoria da última falha e a página necessária à comparação por lançamento.

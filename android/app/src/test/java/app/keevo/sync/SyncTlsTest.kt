@@ -1,7 +1,10 @@
 package app.keevo.sync
 
+import app.keevo.core.attachment.*
 import app.keevo.core.sync.PairResult
+import app.keevo.core.sync.syncJson
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -14,6 +17,8 @@ import java.net.InetAddress
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
@@ -86,6 +91,42 @@ class SyncTlsTest {
         }
         assertThrows(IOException::class.java) { ImportedCa.import(ByteArrayInputStream(ByteArray(MAX_CA_FILE_BYTES + 1))) }
         assertThrows(IllegalArgumentException::class.java) { SyncTransport(ServerTrust("http://localhost")) }
+    }
+
+    @Test fun `attachment extension negotiates on HTTPS and verifies downloaded originals`() = runBlocking {
+        val tls = TlsFixtures.first
+        val folder = Files.createTempDirectory("keevo-attachment-tls").toFile()
+        try {
+            MockWebServer().use { server ->
+                server.useHttps(TlsFixtures.serverContext(tls.valid).socketFactory, false)
+                server.start(InetAddress.getByName("127.0.0.1"), 0)
+                val input = "%PDF-1.4\nSynthetic loopback original".encodeToByteArray()
+                val digest = MessageDigest.getInstance("SHA-256").digest(input).joinToString("") { "%02x".format(it) }
+                val value = Attachment(UUID.randomUUID().toString(), "expense-fixture", digest, "Synthetic.pdf",
+                    "application/pdf", input.size.toLong(), "2024-01-01T00:00:00Z")
+                val device = PairResult(UUID.randomUUID().toString(), UUID.randomUUID().toString(), "synthetic-token")
+                val files = CasFiles(folder)
+                val origin = ServerTrust("https://localhost:${server.port}", tls.ca().encoded)
+                SyncTransport(origin).use { transport ->
+                    server.enqueue(MockResponse().setResponseCode(404))
+                    assertNull(transport.attachmentPage(device, 0))
+                    server.enqueue(MockResponse().setBody(syncJson.encodeToString(AttachmentPage(listOf(AttachmentChange(value, 1, 1))))))
+                    assertEquals(value, transport.attachmentPage(device, 0)!!.changes.single().attachment)
+                    server.enqueue(MockResponse().setBody(okio.Buffer().write(input.copyOf().also { it[it.lastIndex] = 0 })))
+                    assertTrue(runCatching { transport.downloadAttachment(device, value, files) }.exceptionOrNull() is InvalidAttachment)
+                    assertFalse(files.objectFile(digest).exists())
+                    server.enqueue(MockResponse().setBody(okio.Buffer().write(input)))
+                    transport.downloadAttachment(device, value, files)
+                    assertArrayEquals(input, files.objectFile(digest).readBytes())
+                    server.enqueue(MockResponse().setBody(syncJson.encodeToString(AttachmentStage(true))))
+                    transport.uploadAttachment(device, value, files.objectFile(digest))
+                    val requests = List(5) { checkNotNull(server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS)) }
+                    assertTrue(requests.all { it.path!!.contains("/$ATTACHMENT_API") })
+                    assertEquals("PUT", requests.last().method)
+                    assertArrayEquals(input, requests.last().body.readByteArray())
+                }
+            }
+        } finally { folder.deleteRecursively() }
     }
 
     private fun assertTlsRejection(endpoint: String, ca: ImportedCa?) {

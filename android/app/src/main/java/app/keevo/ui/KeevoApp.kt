@@ -35,6 +35,9 @@ import app.keevo.core.sync.DevicePermission
 import app.keevo.core.sync.SyncPermissions
 import java.time.LocalDate
 
+private enum class BackupExport { FINANCIAL, COMPLETE }
+internal const val RESTORE_PAIRED_WARNING = "Desvincule a sincronização antes de restaurar um backup."
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun KeevoApp(vm: KeevoViewModel, ledger: Ledger?, openReminders: Boolean = false) {
     val message by vm.message.collectAsStateWithLifecycle()
@@ -51,10 +54,14 @@ import java.time.LocalDate
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); vm.clearMessage() } }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::readBackup) }
+    val archiveImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::readArchive) }
+    val openJson: () -> Unit = { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
+    val openArchive: () -> Unit = { archiveImporter.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::readDrivvo) }
     val jsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) vm.readDrivvoJson(it) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::export) }
-    var exportNotice by remember { mutableStateOf(false) }
+    val archiveExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let(vm::exportArchive) }
+    var exportNotice by remember { mutableStateOf<BackupExport?>(null) }
     var managementPage by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -66,6 +73,7 @@ import java.time.LocalDate
     var scopeMenu by remember { mutableStateOf(false) }
     var editor by rememberSaveable { mutableStateOf(false) }
     var editedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var attachmentExpense by rememberSaveable { mutableStateOf<String?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
     var previousTab by rememberSaveable { mutableStateOf("history") }
     var tab by rememberSaveable { mutableStateOf<String?>(if (openReminders) "reminders" else null) }
@@ -77,7 +85,7 @@ import java.time.LocalDate
         if (openReminders && ledger != null) vm.update { it.copy(filters = Filters(space = null)) }
     }
     if (selectedTab == "settings" && ledger != null) Box(Modifier.fillMaxSize()) {
-        SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, onExit = { tab = previousTab })
+        SettingsScreen(ledger, vm, { exportNotice = BackupExport.FINANCIAL }, openJson, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, onExit = { tab = previousTab }, onExportArchive = { exportNotice = BackupExport.COMPLETE }, onImportArchive = openArchive)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
     else Scaffold(
@@ -112,14 +120,16 @@ import java.time.LocalDate
                 Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
             if (ledger == null) {
                 if (loadError) Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Heading("Seus dados foram preservados", "Não conseguimos abrir o banco. Tente novamente ou escolha um backup JSON.")
+                    Heading("Seus dados foram preservados", "Não conseguimos abrir o banco. Tente novamente ou escolha um backup.")
                     Button(onClick = vm::load) { Text("Tentar novamente") }
-                    OutlinedButton(onClick = { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("Restaurar JSON") }
+                    if (sync != null) Text(RESTORE_PAIRED_WARNING)
+                    OutlinedButton(onClick = openArchive, enabled = !busy && sync == null) { Text("Restaurar backup completo") }
+                    OutlinedButton(onClick = openJson, enabled = !busy && sync == null) { Text("Restaurar JSON financeiro") }
                 } else Box(Modifier.padding(40.dp)) { CircularProgressIndicator() }
             } else tabStates.SaveableStateProvider(selectedTab) { when (selectedTab) {
                 "reports" -> ReportsScreen(ledger, { filterOpen = true }, { vm.update(transform = it) })
                 "reminders" -> ReminderScreen(ledger, { editedReminderId = null; reminderEditor = true }, { vm.update(transform = it) }, { reminder -> editedReminderId = reminder.id; reminderEditor = true }, canCreate, canUpdate)
-                "settings" -> SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
+                "settings" -> SettingsScreen(ledger, vm, { exportNotice = BackupExport.FINANCIAL }, openJson, { csvPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, onExportArchive = { exportNotice = BackupExport.COMPLETE }, onImportArchive = openArchive)
                 else -> HistoryScreen(ledger, { id -> editedId = id; editor = true }, { hub = true }.takeIf { canCreate }, { filterOpen = true }, { space -> vm.update { it.copy(filters = it.filters.copy(space = space, categoryIds = emptySet(), vehicleIds = emptySet())) } }, onManageVehicles = { managementPage = "vehicles" }, query = query)
             } }
         }
@@ -127,14 +137,38 @@ import java.time.LocalDate
     if (ledger != null && hub && canCreate) EntryHub(ledger.filters.space, { hub = false }, { kind -> selectedKind = kind; editedId = null; hub = false; editor = true }, { hub = false; editedReminderId = null; reminderEditor = true })
     if (ledger != null && reminderEditor) ReminderEditor(ledger, { reminderEditor = false }, { reminder -> vm.saveReminder(reminder) { reminderEditor = false; tab = "reminders" } }, existing = editedReminderId?.let { id -> ledger.reminders.find { it.id == id } }, onManageVehicles = { managementPage = "vehicles" }, saving = busy, saveMessage = message, canSave = if (editedReminderId == null) canCreate else canUpdate)
     if (ledger != null && csv != null) DrivvoImportScreen(ledger, csv!!, busy, vm::cancelCsv, vm::importCsv) { managementPage = "vehicles" }
-    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onManage = { managementPage = it }, initialKind = selectedKind, saving = busy, saveMessage = message, onMerchant = vm::saveMerchant, canSave = if (editedId == null) canCreate else canUpdate, canDelete = canDelete, canCreateRelated = canCreate)
+    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onManage = { managementPage = it }, initialKind = selectedKind, saving = busy, saveMessage = message, onMerchant = vm::saveMerchant, canSave = if (editedId == null) canCreate else canUpdate, canDelete = canDelete, canCreateRelated = canCreate, onAttachments = { attachmentExpense = editedId })
+    attachmentExpense?.let { id -> AttachmentScreen(vm, id, canCreate, canDelete) { attachmentExpense = null } }
     if (ledger != null && drivvoJson != null) DrivvoJsonImportScreen(ledger, drivvoJson!!, busy, vm::cancelDrivvoJson, vm::importDrivvoJson) { managementPage = "vehicles" }
     if (ledger != null && managementPage != null) Dialog(onDismissRequest = { managementPage = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        SettingsScreen(ledger, vm, { exportNotice = true }, { importer.launch(arrayOf("application/json")) }, { csvPicker.launch(arrayOf("text/*", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, initialPage = managementPage!!, onExit = { managementPage = null })
+        SettingsScreen(ledger, vm, { exportNotice = BackupExport.FINANCIAL }, openJson, { csvPicker.launch(arrayOf("text/*", "application/octet-stream")) }, { jsonPicker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }, initialPage = managementPage!!, onExit = { managementPage = null }, onExportArchive = { exportNotice = BackupExport.COMPLETE }, onImportArchive = openArchive)
     }
     if (ledger != null && filterOpen) FilterEditor(ledger, { filterOpen = false }) { filters -> vm.update { it.copy(filters = filters) }; filterOpen = false }
-    if (exportNotice) AlertDialog(onDismissRequest = { exportNotice = false }, title = { Text("Seu backup é pessoal") }, text = { Text("O JSON inclui seus gastos, pagamentos e locais registrados. Ele não é criptografado. Salve em um local de sua confiança.") }, confirmButton = { TextButton(onClick = { exportNotice = false; exporter.launch("Keevo-${LocalDate.now()}.json") }) { Text("Escolher onde salvar") } }, dismissButton = { TextButton(onClick = { exportNotice = false }) { Text("Cancelar") } })
-    pending?.let { candidate -> AlertDialog(onDismissRequest = vm::cancelRestore, title = { Text("Substituir os dados atuais?") }, text = { Text("Este backup contém ${candidate.expenses.size} lançamentos, ${candidate.payments.size} pagamentos e ${candidate.vehicles.size} veículos.\n\nA restauração substitui todos os dados e ajustes. Uma cópia anterior ficará neste dispositivo para recuperação.") }, confirmButton = { TextButton(enabled = !busy, onClick = vm::confirmRestore) { Text("Restaurar backup") } }, dismissButton = { TextButton(onClick = vm::cancelRestore) { Text("Cancelar") } }) }
+    exportNotice?.let { format ->
+        val complete = format == BackupExport.COMPLETE
+        AlertDialog(onDismissRequest = { exportNotice = null }, title = { Text("Seu backup é pessoal") }, text = {
+            Text(if (complete) "O ZIP inclui o histórico e os anexos. O arquivo não é criptografado. Salve em um local de sua confiança."
+                else "O JSON inclui seu histórico financeiro, sem os anexos. O arquivo não é criptografado. Salve em um local de sua confiança.")
+        }, confirmButton = { TextButton(onClick = {
+            exportNotice = null
+            if (complete) archiveExporter.launch("Keevo-${LocalDate.now()}.keevo.zip")
+            else exporter.launch("Keevo-${LocalDate.now()}.json")
+        }) { Text("Escolher onde salvar") } }, dismissButton = {
+            TextButton(onClick = { exportNotice = null }) { Text("Cancelar") }
+        })
+    }
+    pending?.let { candidate ->
+        val attachmentCount = candidate.attachmentCount
+        val preview = candidate.ledger
+        AlertDialog(onDismissRequest = { if (!busy) vm.cancelRestore() }, title = { Text("Substituir os dados atuais?") }, text = {
+            val summary = "${preview.expenses.size} lançamentos, ${preview.payments.size} pagamentos e ${preview.vehicles.size} veículos"
+            val impact = if (attachmentCount != null)
+                "O backup contém $summary e $attachmentCount anexos. O histórico e os vínculos dos anexos serão substituídos. Uma cópia anterior ficará neste aparelho."
+                else "O backup contém $summary. Ele substitui o histórico financeiro e preserva os arquivos locais de anexos. Uma cópia anterior ficará neste aparelho."
+            Text(if (sync == null) impact else "$impact\n\n$RESTORE_PAIRED_WARNING")
+        }, confirmButton = { TextButton(enabled = !busy && sync == null, onClick = vm::confirmRestore) { Text("Restaurar backup") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = vm::cancelRestore) { Text("Cancelar") } })
+    }
 }
 
 @Composable private fun KeevoBottomBar(selected: String, onTab: (String) -> Unit, onAdd: () -> Unit, canCreate: Boolean) {

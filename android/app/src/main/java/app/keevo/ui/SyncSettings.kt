@@ -39,6 +39,7 @@ import java.time.format.DateTimeFormatter
     val state by vm.sync.collectAsStateWithLifecycle()
     val configured by vm.serverTrust.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val wifiDownloads by vm.wifiAttachmentDownloads.collectAsStateWithLifecycle()
     var comparison by remember { mutableStateOf<ConflictPreview?>(null) }
     val current = state
     var host by remember(configured) { mutableStateOf(configured?.endpoint.orEmpty()) }
@@ -122,6 +123,7 @@ import java.time.format.DateTimeFormatter
             }
             OutlinedButton(onClick = { action = "detach" }, enabled = !busy) { Text("Desvincular e manter dados locais") }
         }
+        Toggle("Baixar anexos automaticamente no Wi-Fi", wifiDownloads, vm::setWifiAttachmentDownloads)
     }
     comparison?.let { preview ->
         val ledger by vm.ledger.collectAsStateWithLifecycle()

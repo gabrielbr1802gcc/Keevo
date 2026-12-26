@@ -6,8 +6,13 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.keevo.core.*
+import app.keevo.core.attachment.KeevoArchive
+import app.keevo.core.attachment.PreparedArchive
+import app.keevo.attachment.*
+import app.keevo.data.KeevoDatabase
 import app.keevo.core.sync.AggregateKey
 import app.keevo.data.LedgerStore
+import app.keevo.data.LedgerRecovery
 import app.keevo.sync.ConflictChoice
 import app.keevo.sync.ConflictPreview
 import app.keevo.sync.PrivateSync
@@ -17,6 +22,8 @@ import app.keevo.sync.ServerTrust
 import app.keevo.sync.ImportedCa
 import app.keevo.reminders.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,7 +33,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.Closeable
 import kotlinx.coroutines.withContext
+
+internal sealed interface RestorePreview : Closeable {
+    val ledger: Ledger
+    val attachmentCount: Int?
+    override fun close() = Unit
+
+    data class Financial(override val ledger: Ledger) : RestorePreview {
+        override val attachmentCount: Int? = null
+    }
+    data class Complete(val archive: PreparedArchive) : RestorePreview {
+        override val ledger get() = archive.ledger
+        override val attachmentCount get() = archive.attachments.size
+        override fun close() = archive.close()
+    }
+    data class Recovery(val snapshot: LedgerRecovery) : RestorePreview {
+        override val ledger get() = snapshot.ledger
+        override val attachmentCount = snapshot.attachments?.let { rows ->
+            val expenseIds = snapshot.ledger.expenses.mapTo(HashSet()) { it.id }
+            rows.count { !it.deleted && it.expenseId in expenseIds }
+        }
+    }
+}
 
 class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LedgerStore.create(application)
@@ -34,8 +65,8 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     val ledger = _ledger.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
-    private val _pending = MutableStateFlow<Ledger?>(null)
-    val pending = _pending.asStateFlow()
+    private val _pending = MutableStateFlow<RestorePreview?>(null)
+    internal val pending = _pending.asStateFlow()
     private val _drivvoJson = MutableStateFlow<DrivvoJsonDocument?>(null)
     val drivvoJson = _drivvoJson.asStateFlow()
     private val _csv = MutableStateFlow<CsvDocument?>(null)
@@ -54,6 +85,45 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     private val syncUiPreferences = application.getSharedPreferences("sync_ui", Application.MODE_PRIVATE)
     private val _showSyncDiagnostic = MutableStateFlow(syncUiPreferences.getBoolean("show_diagnostic", false))
     internal val showSyncDiagnostic = _showSyncDiagnostic.asStateFlow()
+    internal val attachmentChanges = AttachmentSync.updates
+    internal val attachmentStatus = AttachmentSync.status
+    private val _wifiAttachments = MutableStateFlow(wifiAttachments(application))
+    internal val wifiAttachmentDownloads = _wifiAttachments.asStateFlow()
+
+    internal fun setWifiAttachmentDownloads(enabled: Boolean) {
+        setWifiAttachments(getApplication(), enabled)
+        _wifiAttachments.value = enabled
+        if (enabled) viewModelScope.launch { AttachmentSync.schedule(getApplication()) }
+    }
+
+    private suspend fun <T> withAttachments(block: suspend (LocalAttachments) -> T): T = withContext(Dispatchers.IO) {
+        val context = getApplication<Application>()
+        val db = KeevoDatabase.builder(context).build()
+        try { block(LocalAttachments(context, db)) } finally { db.close() }
+    }
+
+    internal suspend fun attachmentsFor(id: String): List<VisibleAttachment> = withAttachments { it.list(id) }
+    internal fun addAttachment(expenseId: String, uri: Uri, cameraFile: File? = null) = operation {
+        try { withAttachments { it.add(expenseId, uri, if (cameraFile != null) "Foto.jpg" else null) } }
+        finally { cameraFile?.delete() }
+        AttachmentSync.changed()
+        AttachmentSync.schedule(getApplication())
+    }
+    internal fun removeAttachment(id: String) = operation {
+        withAttachments { it.remove(id) }
+        AttachmentSync.changed()
+        AttachmentSync.schedule(getApplication())
+    }
+    internal fun openAttachment(row: AttachmentRow, open: (File) -> Unit) = operation {
+        val file = withAttachments { it.openOrRequest(row.id) }
+        if (file != null) open(file)
+        else {
+            AttachmentSync.changed()
+            AttachmentSync.schedule(getApplication())
+            notify("Download solicitado. Você pode abrir o anexo quando ele estiver disponível.")
+        }
+    }
+    internal fun retryAttachments() = operation { AttachmentSync.schedule(getApplication()) }
     private val _serverTrust = MutableStateFlow<ServerTrust?>(null)
     internal val serverTrust = _serverTrust.asStateFlow()
     init {
@@ -182,27 +252,64 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
         onDeleted()
     }
     fun readBackup(uri: Uri) = operation {
-        _pending.value = withContext(Dispatchers.IO) {
-            val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= Backups.MAX_BYTES) { "O arquivo excede 20 MB." }
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray() }
-                ?: error("Não foi possível abrir o arquivo.")
-            require(bytes.size <= Backups.MAX_BYTES) { "O arquivo excede 20 MB." }
-            Backups.decode(bytes.toString(Charsets.UTF_8))
-        }
+        val data = Backups.decode(readBytes(uri).decodeToString(throwOnInvalidSequence = true))
+        changeRestorePreview(RestorePreview.Financial(data))
     }
-    fun cancelRestore() { _pending.value = null }
-    fun confirmRestore() { val candidate = _pending.value ?: return; operation { _ledger.value = store.restore(candidate); schedule(candidate); _pending.value = null; notify("Backup restaurado. Preferências aplicadas ao reabrir o app.") } }
-    fun previewRecovery() = operation { _pending.value = store.recovery() }
+    internal fun readArchive(uri: Uri) = operation {
+        var staged: PreparedArchive? = null
+        try {
+            withContext(Dispatchers.IO) {
+                val context = getApplication<KeevoApplication>()
+                val job = currentCoroutineContext()
+                val input = context.contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o backup completo.")
+                input.use { staged = KeevoArchive.prepare(it, context.archiveStaging) { job.ensureActive() } }
+            }
+            changeRestorePreview(RestorePreview.Complete(checkNotNull(staged)))
+            staged = null
+        } finally { staged?.close() }
+    }
+    private fun changeRestorePreview(next: RestorePreview?) {
+        val old = _pending.value
+        _pending.value = next
+        old?.close()
+    }
+    fun cancelRestore() = operation { changeRestorePreview(null) }
+    fun confirmRestore() = operation {
+        val candidate = _pending.value ?: return@operation
+        _ledger.value = when (candidate) {
+            is RestorePreview.Financial -> store.restore(candidate.ledger)
+            is RestorePreview.Complete -> store.restoreArchive(candidate.archive)
+            is RestorePreview.Recovery -> store.restoreRecovery(candidate.snapshot)
+        }
+        schedule(candidate.ledger)
+        AttachmentSync.changed()
+        changeRestorePreview(null)
+        notify("Backup restaurado. Preferências aplicadas ao reabrir o app.")
+    }
+    fun previewRecovery() = operation { changeRestorePreview(RestorePreview.Recovery(store.recoverySnapshot())) }
+    internal fun exportArchive(uri: Uri) = operation {
+        withContext(Dispatchers.IO) {
+            val context = getApplication<KeevoApplication>()
+            val job = currentCoroutineContext()
+            val local = File.createTempFile("keevo-archive-", ".zip", context.archiveStaging)
+            try {
+                local.outputStream().use { store.exportArchive(it) }
+                val destination = context.contentResolver.openOutputStream(uri, "wt") ?: error("Não foi possível salvar o backup completo.")
+                destination.use { output ->
+                    local.inputStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            job.ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+            } finally { local.delete() }
+        }
+        notify("Backup completo salvo com os anexos.")
+    }
     fun export(uri: Uri) = operation {
         val value = _ledger.value ?: error("Os dados ainda não foram carregados.")
         withContext(Dispatchers.IO) {
@@ -278,5 +385,5 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
             _drivvoJson.value = null; schedule(_ledger.value!!); notify("JSON importado: $added registros adicionados.")
         }
     }
-    override fun onCleared() { store.close(); super.onCleared() }
+    override fun onCleared() { changeRestorePreview(null); store.close(); super.onCleared() }
 }

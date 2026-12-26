@@ -1,74 +1,120 @@
-# Proposta de anexos documentais
+# Anexos documentais
 
-Esta proposta é para uma etapa futura. A branch atual não cria tabelas de anexos,
-endpoints, permissões no Android ou armazenamento de objetos.
+## Compatibilidade e protocolo
 
-## Identidade e persistência
+A extensão `/v1/datasets/{dataset}/attachments-v1` tem cursor e fila próprios.
+A consulta autenticada de mudanças negocia a capacidade. HTTP 404/405 nessa
+consulta significa que o servidor ainda não oferece anexos. Os originais e as
+pendências do Android continuam locais.
 
-O SQLite guardará referências entre um lançamento, seu conjunto de dados e o
-objeto, com tamanho validado, tipo declarado e nome de exibição opcional. O ID do
-objeto será o SHA-256 dos bytes originais, em hexadecimal. A referência a um
-anexo terá ID próprio para permitir que o mesmo arquivo apareça em lançamentos
-diferentes. Nome de exibição e metadados são privados e ficam fora do caminho no
-disco. Alterar um arquivo cria outro objeto e uma nova revisão da referência.
+Os agregados e mensagens financeiros da API v1 continuam idênticos. Clientes
+antigos podem alterar ou excluir um lançamento sem precisar conhecer o módulo.
+A exclusão financeira bloqueia o download, mas preserva metadados e objetos.
+A falta de uma referência numa página jamais vira exclusão local. Uma remoção
+explícita no módulo gera tombstone.
 
-Os bytes ficam em um diretório privado de objetos, separado do SQLite, com
-diretórios prefixados por partes do hash. O armazenamento é imutável. Arquivos
-iguais no mesmo conjunto reaproveitam um objeto verificado. Deduplicação entre
-conjuntos fica fora do escopo inicial para evitar um canal de descoberta de
-conteúdo. O hash identifica o conteúdo e permite verificar integridade. O acesso
-depende da sessão, da referência autorizada e das permissões do servidor.
+Room 6 acrescenta duas tabelas de anexos ao schema 5. A migração 5 → 6 não
+altera o Ledger nem o journal financeiro. Os metadados dos anexos ficam fora
+dos slots de restauração do Ledger e não são apagados ao restaurar o JSON.
+Referências sem lançamento ativo ficam ocultas e seus arquivos são preservados.
+O servidor usa SQLite 3, com migração transacional do schema 2. O binário
+anterior precisa do schema que suporta. Consulte o
+[runbook de rollback e recuperação](recuperacao-sync.md).
 
-## Transferência
+## Android
 
-1. O Android copia a origem selecionada para armazenamento privado com limite de
-   tamanho e calcula o hash em streaming. Uma fila de anexos independente controla
-   progresso, tentativas e cancelamento. O lançamento permanece disponível offline.
-2. O servidor valida o dispositivo, o escopo, a autorização, o limite por objeto e a
-   cota. Recebe os bytes em um arquivo temporário no mesmo sistema de arquivos.
-   Valida tamanho e SHA-256 antes da instalação atômica. O arquivo e o diretório
-   precisam ser persistidos antes de confirmar disponibilidade. Envios repetidos
-   do mesmo objeto são idempotentes. A autorização deve ser revalidada antes de
-   confirmar uma referência, inclusive após um envio longo.
-3. A transação SQLite publica a referência somente para um objeto durável e
-   verificado. Uma queda entre gravar o arquivo e publicar a referência pode
-   deixar um órfão temporário. Essa ordem impede publicar uma referência para
-   bytes incompletos. A sincronização do lançamento financeiro independe da
-   transferência do conteúdo binário.
-4. O download é sob demanda, após validar permissão de leitura e uma referência
-   visível no conjunto. Um hash conhecido sozinho não autoriza nem revela a
-   existência do objeto. O Android verifica tamanho e hash antes de mover o
-   arquivo para o cache privado. Remover uma cópia do cache não exclui o anexo.
+Abra um lançamento já salvo e toque no clipe. É possível tirar uma foto ou
+escolher imagem/PDF de um provedor nativo. O Android recebe uma URI com acesso
+restrito e copia os bytes originais para o diretório privado. Os arquivos não
+passam por recompressão. A lista usa miniaturas reduzidas em memória. Para abrir
+o original em outro app, Keevo concede leitura somente daquela URI, sob ação
+explícita. O app não solicita acesso amplo a fotos, armazenamento ou câmera.
+Quando o lançamento deixa de estar ativo, o app oculta seus anexos e preserva
+os vínculos e originais para recuperação. O download e a restauração podem
+substituir atomicamente uma cópia local corrompida com os bytes verificados.
+[TakePicture](https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.TakePicture) ·
+[OpenDocument](https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.OpenDocument) ·
+[FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider)
 
-As rotas binárias terão limites próprios de tempo, concorrência e volume. Os
-bytes ficam fora das mensagens JSON da API financeira v1. Retomadas por intervalo
-só entram quando a API puder vincular cada parte ao mesmo objeto imutável e
-verificar o resultado integral. A abertura de conteúdo não confiável deve usar
-uma ação explícita, com um URI temporário e as permissões mínimas necessárias.
+A fila é derivada das referências persistidas. O WorkManager de anexos roda
+separado do financeiro. O original fica disponível offline, mesmo quando o
+servidor não suporta o módulo ou recusa a transferência. Pode-se solicitar
+download ao tocar num anexo remoto. Em **Ajustes → Sincronização privada**,
+a opção de Wi-Fi permite baixar automaticamente quando a rede selecionada é
+Wi-Fi. O modo automático é desligado por padrão. Requisições manuais e uploads
+seguem as redes autorizadas do Keevo, que incluem Wi-Fi, Ethernet e VPN.
+O app não inicia conexões de anexos sem pareamento.
+
+São aceitos JPEG, PNG, GIF, WebP, HEIF/HEIC e PDF até 20 MiB. O Keevo verifica
+assinaturas básicas do arquivo e regras de tamanho e hash, sem prometer
+validar o conteúdo inteiro de um documento. O nome nunca compõe o caminho
+de armazenamento. Abra arquivos somente após escolher o app visualizador.
+Transferências binárias interrompidas recomeçam do início.
+
+## Backend e concorrência
+
+Um serviço dedicado mantém seu próprio diretório privado de objetos CAS. O
+SHA-256 dos bytes forma o caminho, prefixado pelos dois primeiros caracteres.
+O SQLite guarda ID estável da referência e do lançamento, nome, MIME, hash,
+tamanho, data, dispositivo de origem e estado do cursor. Os bytes ficam fora
+do SQLite. Anexar duas vezes gera referências distintas ao mesmo objeto
+verificado. O hash, sozinho, não autoriza consulta ou download.
+
+1. `POST` registra metadados em estágio privado com permissão `c`. A referência
+   fica invisível no cursor até o arquivo ser confirmado. A operação pode ser
+   repetida pelo mesmo dispositivo com os mesmos metadados.
+2. `PUT /{id}/object` recebe bytes em streaming a partir desse estágio. O
+   servidor verifica tamanho, MIME básico e SHA-256. Revalida credencial,
+   permissão e lançamento ativo dentro da transação. Instala o arquivo por
+   ligação atômica e confirma o cursor após sincronizar arquivo e diretórios
+   com o disco. Uma falha antes do commit pode deixar um objeto órfão e não
+   publica uma referência incompleta.
+3. `GET ?after=N` exige `r` e entrega até cem referências ou tombstones. As
+   páginas retornam a versão atual de cada referência, por isso o cursor pode
+   ter lacunas. O Android grava página e cursor na mesma transação.
+4. `GET /{id}/object` exige `r`, referência confirmada, lançamento ativo e
+   objeto íntegro. O Android confere tamanho e SHA-256 antes de instalar.
+5. `DELETE /{id}?revision=1` exige `d` e deixa tombstone. Uma repetição continua
+   idempotente. A permissão `u` não altera bytes já publicados. Substituir um
+   arquivo significa criar uma referência nova e remover a anterior.
+
+O servidor aceita até dois uploads e quatro downloads simultâneos por
+processo e limita o recebimento de um arquivo a 60 segundos. Configure
+`KEEVO_CAS_ROOT` em um caminho absoluto com modo `0700`. Sem essa variável,
+a API financeira continua disponível e a extensão fica desativada.
+`KEEVO_CAS_MAX_OBJECT_BYTES` reduz o teto de 20 MiB por objeto e
+`KEEVO_CAS_MAX_BYTES` define a cota de objetos duráveis, com padrão de 1 GiB.
+Arquivos temporários de uploads em andamento ocupam espaço adicional.
+O banco admite até 10 mil registros de estágio, referências e tombstones.
+Os temporários do CAS e os objetos publicados a partir deles têm acesso
+restrito ao usuário do serviço. A verificação do objeto lê até seu tamanho
+declarado mais um byte. A cota contabiliza arquivos nos caminhos canônicos
+do CAS e recusa diretórios de fragmento que sejam links simbólicos.
+
+Exclusão de referência, retenção e reconciliação não coletam objetos. A
+remoção física futura precisará revalidar referências ativas, estágios
+recuperáveis e gerações retidas, com isolamento contra publicações
+concorrentes. Cotas esgotadas exigem revisão do operador.
 
 ## Backups e recuperação
 
-Uma geração de backup consiste em um snapshot SQLite consistente e um manifesto
-com tamanho e hash de cada objeto que ele referencia. Os objetos imutáveis podem
-ser copiados incrementalmente por hash, com retenção dos objetos usados por cada
-geração. Verificar o manifesto e os bytes antes de promover uma restauração.
-Após restaurar um cursor antigo, aplicar a política de reconciliação da
-sincronização antes de reativar clientes. O backup JSON atual continua financeiro.
-A portabilidade futura dos anexos precisa de um formato próprio com manifesto e
-verificação de integridade.
+O backend faz um snapshot SQLite compacto e grava um manifesto de hashes e
+tamanhos de todos os objetos confirmados, incluindo tombstones. O diretório
+`objects` do backup acumula objetos imutáveis verificados por hash e reutiliza
+bytes já copiados. O verificador compara o manifesto com o banco e lê os
+objetos. A retenção remove gerações expiradas, mantendo os objetos CAS
+inclusive após expirar o manifesto que inicialmente os referenciava.
 
-## Coleta de objetos e testes prévios
+A recuperação isolada valida SQLite e CAS antes de publicar o candidato.
+Em presença de objetos, a ferramenta cria um diretório CAS irmão novo. Estágios
+não confirmados são removidos só da cópia recuperada, porque todos os
+dispositivos da cópia são revogados. Os originais e as pendências dos
+aparelhos não são modificados. O operador escolhe explicitamente o banco e o
+CAS candidatos após aplicar a reconciliação. Veja os
+[comandos de backup e recuperação](recuperacao-sync.md).
 
-Excluir uma referência por revisão deixa o objeto elegível para coleta somente
-quando nenhuma referência ativa, envio incompleto recuperável ou geração de
-backup retida ainda o proteger. Uma varredura marca candidatos com período de
-carência. Antes de mover um objeto para quarentena, a coleta deve revalidar as
-referências sob a mesma coordenação usada na publicação de novas referências.
-Finalizar a remoção em processo repetível que sobreviva a reinício. Tratar
-temporários antigos separadamente. A elegibilidade exige a revalidação das
-referências, além da idade do arquivo.
+## Backup portátil
 
-Antes da implantação, testar escrita interrompida, conteúdo corrompido,
-duplicação de envios, downloads revogados, perda de rede, corridas entre
-referência e coleta, quotas e restauração de várias gerações. Usar dados
-sintéticos e manter nomes de arquivos e hashes reais fora dos logs.
+O Android exporta e restaura um ZIP versionado com `ledger.json`,
+`manifest.json` e os objetos únicos do CAS. O JSON tradicional continua
+financeiro. Veja [formato, limites e restauração offline](backup-completo.md).
