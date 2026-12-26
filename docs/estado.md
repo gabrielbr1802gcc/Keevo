@@ -81,6 +81,43 @@ gradle -p server :core:test test --offline --no-daemon --max-workers=2
 gradle -p android :core:test :app:testDebugUnitTest --offline --no-daemon --max-workers=2
 ```
 
+### Validação local 04-compatibility
+
+As classes de migração foram executadas em SQLite JDBC 3.51.3.0 com um
+adaptador temporário para a interface de banco do Android. Cada passo de
+Room 1 a 7 foi comparado com o schema versionado de destino, incluindo
+colunas, índices e chaves estrangeiras. Também foram exercitadas atualizações
+até 7 a partir de bancos preenchidos criados com os schemas físicos 2 a 6.
+As verificações de integridade e de chaves estrangeiras passaram. As
+atualizações preservaram as linhas dos snapshots financeiros, cursores,
+permissões, bytes pendentes, tombstones e referências de anexos presentes
+em cada versão.
+
+A fixture histórica `keevo-v1.json` e os documentos sintéticos dos formatos
+2 a 4 preservaram os IDs, as moedas e os centavos de cada lançamento após a
+migração e na leitura do JSON reexportado. Os filtros por período e espaço,
+os agrupamentos financeiros, a distribuição por procedimento e os
+intervalos de consumo produziram resultados iguais antes e depois.
+
+Passaram 77 testes do core, oito do ZIP e 17 do servidor por execução direta
+com `K2JVMCompiler` 2.1.20 e `JUnitCore` 4.13.2 no JDK 17. Os testes do
+servidor cobriram as migrações SQLite 1 → 2 → 3, a API financeira v1,
+repetições idempotentes, revisões e exclusões. Passaram também os 12 testes
+Python de backup. Nenhuma regressão foi identificada nessas verificações.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s server/tools -v
+gradle -p android :core:test :app:testDebugUnitTest --offline --no-daemon --max-workers=2
+gradle -p server :core:test test --offline --no-daemon --max-workers=2
+```
+
+Com Gradle 8.11.1 e JDK 17, as duas suítes fixas pararam antes dos testes ao
+abrir o socket local do processo de build (`Operation not permitted`). O
+ensaio JDBC exercita as classes de migração e a persistência SQL. A abertura
+do banco pelo Room e a restauração via app continuam pendentes na suíte
+Android. O ambiente não disponibilizou emulador descartável para o ensaio
+de instalação e atualização do APK.
+
 ## Histórico — branch `dev/attachments-cas`
 
 Base `db2ebb9`. Room 6 mantém metadados e cursor de anexos em tabelas
