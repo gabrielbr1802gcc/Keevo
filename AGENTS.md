@@ -4,15 +4,22 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
-Etapa atual: integração local de anexos e backup completo em
-`dev/cas-integration`, a partir da RC.3 (`664c474`). Manter o app
-offline por padrão, os IDs e centavos do core e a leitura de backups lógicos 1–4.
-Room 7 acrescenta o snapshot de vínculos para recuperação. Usar HTTPS
-com validação de cadeia e nome, segredos externos e testes sintéticos.
+Etapa atual: RC.4, sobre a integração CAS de `63a1201`.
+Preservar a interface e as proporções dos formulários. Mais opções abre na
+mesma tela uma vez por rascunho e mantém seu estado ao retornar do seletor
+ou da câmera. Observações e anexos ficam nessa seção em todas as categorias
+de despesa. O check do cabeçalho continua sendo a única ação de salvar.
+Descontos históricos ficam no domínio e são preservados na edição.
+
+Publicar somente após testes, migração e revisão de OPSEC. O backend em
+produção está fora do escopo. Manter Room 7, SQLite 3, API financeira v1,
+JSON 1–4 e ZIP completo. Anexos temporários são privados, ficam fora do
+backup e das filas até a confirmação da transação do lançamento.
 
 Preservar as releases existentes, `app.keevo` e a variante `app.keevo.dev`.
-Trabalhar somente na branch de integração e em ambientes de teste isolados.
-Preservar as branches anteriores, `main`, as releases e o Debian de produção.
+Trabalhar na branch da RC.4 e em ambientes de teste isolados. Fazer
+fast-forward da `main` apenas com a ancestralidade revisada e validada.
+Preservar as branches anteriores, as releases e o Debian de produção.
 O diagnóstico detalhado é opcional e sua visibilidade pertence ao aparelho.
 A extensão CAS preserva a API financeira v1. Arquivos originais
 ficam fora do SQLite. Ferramentas de recuperação só produzem candidatos

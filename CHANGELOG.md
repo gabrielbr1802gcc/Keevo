@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0-rc.4
+
+- Add images, PDFs and camera photos from **Mais opções** before saving an expense. The section opens in place and stays expanded when returning from the picker. Removing or discarding drafts leaves shared originals intact.
+- Save an expense, its attachment references and pending synchronization work together. Identical originals share a single stored object. Offline creation and the attachment menu for saved expenses remain available.
+- Remove the discount field from manual forms and preserve historical discounts, including Drivvo imports.
+- Add complete ZIP backup and recovery with validated manifests and verified originals. Keep financial JSON backups available with schema 1–4 support.
+- Upgrade the local database from Room 5 to 7. The server stays on SQLite 3 and financial protocol v1 with the optional `attachments-v1` capability. The RC.4 app works with the CAS backend already available from the integration branch.
+
 ## 0.4.0-rc.3
 
 - Review conflicting expenses individually, with ISO 8601 dates, server revisions, and explicit local or server choices. Independent pending changes stay queued.

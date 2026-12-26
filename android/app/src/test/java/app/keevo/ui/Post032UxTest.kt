@@ -30,7 +30,7 @@ class Post032UxTest {
         var saved: Expense? = null
         compose.setContent { KeevoTheme("dark") { ExpenseEditor(base, existing, {}, { e, _ -> saved = e }, {}) } }
         compose.onNodeWithContentDescription("Qual despesa?").assertTextContains("Material exemplo").performTextReplacement("Presente exemplo")
-        compose.onNodeWithText("Mais opções", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Mais opções", substring = true).assertExists()
         compose.onNodeWithText("Motivo (opcional)").assertDoesNotExist()
         compose.onNodeWithText("Local / endereço (opcional)").assertDoesNotExist()
         compose.onNodeWithText("Valor (R$)").performTextReplacement("15,50")

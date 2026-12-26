@@ -1,7 +1,7 @@
 # Local CAS integration and upgrade guide
 
-Build this development line from `dev/cas-integration`. It combines the
-RC.3 interface with CAS attachments and full archive recovery. The
+The `v0.4.0-rc.4` pre-release builds on `dev/cas-integration` at `63a1201`.
+It combines the RC.3 interface with CAS attachments and full archive recovery. The
 private sync screen keeps the RC.3 diagnostic menu, with diagnostics hidden
 by default. The attachment download preference is below the sync controls.
 

@@ -1,4 +1,42 @@
-# Estado — integração local CAS
+# Estado — Keevo 0.4.0-rc.4
+
+A RC.4 usa versionCode 10 com `app.keevo` e mantém `app.keevo.dev`.
+Os formulários mantêm o check no topo. A seção **Mais opções** aparece uma
+vez por rascunho, abre na própria tela e contém observações e anexos. O
+desconto histórico é preservado e permanece disponível aos importadores,
+aos formatos de backup e à sincronização.
+
+O rascunho mantém metadados no estado salvo do formulário e originais no
+cache privado. A confirmação escreve o lançamento, a outbox financeira e as
+referências de anexos na mesma transação Room. Cancelar limpa os arquivos
+temporários do formulário. As filas de envio continuam independentes e
+processam somente registros confirmados. Consulte o [guia de atualização e
+recuperação](integracao-cas.md).
+
+### Validação da RC.4
+
+- Passaram 77 testes de core, 118 Android/Robolectric, 17 de backend e
+  13 Python. Lint de Dev e Official terminou com nove avisos em cada
+  variante e zero erros. Os dois APKs e a distribuição do backend
+  compilaram com JDK 17.
+- No emulador Android 15, o APK oficial atualizou a RC.3 com o mesmo
+  certificado, diretório e primeira instalação. A migração Room 5 → 7
+  preservou os dados existentes, o desconto, a sessão pareada, a
+  credencial cifrada, o cursor, as permissões RCUD e a outbox. As
+  verificações de integridade e chaves estrangeiras passaram.
+- O seletor nativo e a câmera virtual adicionaram PDF, PNG e JPEG sem
+  perder os campos digitados. O ensaio verificou remoção, descarte,
+  salvamento offline e exportação ZIP com centavos, desconto e hashes
+  dos três originais. Após reconectar, o WorkManager drenou as filas no
+  próximo ciclo e sincronizou os originais com o backend `63a1201`
+  executado localmente, via HTTPS com uma CA sintética.
+- A câmera em aparelho físico e a sincronização de anexos entre dois
+  aparelhos físicos continuam pendentes. Upload de imagem e PDF,
+  deduplicação e backup do servidor já haviam sido validados em
+  aparelho físico na base de integração, conforme informado pelo
+  responsável pelo Keevo.
+
+## Histórico — integração local CAS
 
 A branch `dev/cas-integration` parte de `664c474` e incorpora a linha de
 anexos e backup portátil com os commits originais. A interface de

@@ -44,57 +44,92 @@ private object CaptureAttachment : ActivityResultContracts.TakePicture() {
         }
 }
 
+internal data class AttachmentPicker(val choose: () -> Unit, val photo: () -> Unit, val capturing: Boolean)
+
+@Composable internal fun rememberAttachmentPicker(
+    onSelected: (Uri, File?) -> Unit, onError: (String) -> Unit
+): AttachmentPicker {
+    val context = LocalContext.current
+    val authority = "${context.packageName}.attachments"
+    val captureFolder = remember(context) { File(context.cacheDir, "attachment-capture") }
+    var captureName by rememberSaveable { mutableStateOf<String?>(null) }
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { onSelected(it, null) }
+    }
+    val capture = rememberLauncherForActivityResult(CaptureAttachment) { success ->
+        val file = captureName?.let { File(captureFolder, it) }
+        captureName = null
+        if (file != null) {
+            if (success && file.length() > 0) {
+                try { onSelected(FileProvider.getUriForFile(context, authority, file), file) }
+                catch (_: Exception) {
+                    file.delete()
+                    onError("Não foi possível ler a foto.")
+                }
+            } else {
+                file.delete()
+                if (success) onError("A câmera não entregou uma foto.")
+            }
+        }
+    }
+    return AttachmentPicker(
+        choose = {
+            try { choose.launch(arrayOf("image/*", "application/pdf")) }
+            catch (_: ActivityNotFoundException) { onError("Nenhum seletor de arquivos disponível.") }
+        },
+        photo = {
+            try {
+                check(captureFolder.isDirectory || captureFolder.mkdirs())
+                val file = File.createTempFile("capture-", ".jpg", captureFolder)
+                captureName = file.name
+                capture.launch(FileProvider.getUriForFile(context, authority, file))
+            } catch (_: Exception) {
+                captureName?.let { File(captureFolder, it).delete() }
+                captureName = null
+                onError("Não foi possível abrir a câmera.")
+            }
+        },
+        capturing = captureName != null
+    )
+}
+
+internal fun openAttachmentFile(context: Context, file: File, mime: String, onError: (String) -> Unit) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.attachments", file)
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try { context.startActivity(intent) }
+    catch (_: ActivityNotFoundException) { onError("Nenhum aplicativo disponível para abrir este formato.") }
+}
+
 @Composable internal fun AttachmentScreen(
     vm: KeevoViewModel, expenseId: String, canAdd: Boolean, canDelete: Boolean, close: () -> Unit
 ) {
     val context = LocalContext.current
-    val authority = "${context.packageName}.attachments"
     val changed by vm.attachmentChanges.collectAsStateWithLifecycle()
     val status by vm.attachmentStatus.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     var rows by remember(expenseId) { mutableStateOf<List<VisibleAttachment>>(emptyList()) }
-    var captureName by rememberSaveable { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf<VisibleAttachment?>(null) }
-    val captureFolder = remember(context) { File(context.cacheDir, "attachment-capture") }
     LaunchedEffect(expenseId, changed, sync?.datasetId) {
         try { rows = vm.attachmentsFor(expenseId) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { vm.notify("Não foi possível carregar os anexos.") }
     }
-    val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { vm.addAttachment(expenseId, it) }
-    }
-    val capture = rememberLauncherForActivityResult(CaptureAttachment) { success ->
-        val file = captureName?.let { File(captureFolder, it) }
-        captureName = null
-        if (file != null) {
-            if (success) vm.addAttachment(expenseId, FileProvider.getUriForFile(context, authority, file), file)
-            else file.delete()
-        }
-    }
+    val picker = rememberAttachmentPicker({ uri, camera -> vm.addAttachment(expenseId, uri, camera) }, vm::notify)
 
     FullPage("Anexos", close) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (canAdd) item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { choose.launch(arrayOf("image/*", "application/pdf")) }, enabled = !busy) {
+                    OutlinedButton(onClick = picker.choose, enabled = !busy) {
                         Icon(Icons.Rounded.AttachFile, null); Text(" Escolher imagem ou PDF")
                     }
-                    OutlinedButton(enabled = !busy && captureName == null, onClick = {
-                        try {
-                            check(captureFolder.isDirectory || captureFolder.mkdirs())
-                            val file = File.createTempFile("capture-", ".jpg", captureFolder)
-                            captureName = file.name
-                            capture.launch(FileProvider.getUriForFile(context, authority, file))
-                        } catch (_: Exception) {
-                            captureName?.let { File(captureFolder, it).delete() }
-                            captureName = null
-                            vm.notify("Não foi possível abrir a câmera.")
-                        }
-                    }) { Icon(Icons.Rounded.PhotoCamera, null); Text(" Tirar foto") }
+                    OutlinedButton(onClick = picker.photo, enabled = !busy && !picker.capturing) {
+                        Icon(Icons.Rounded.PhotoCamera, null); Text(" Tirar foto")
+                    }
                 }
             }
             message?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
@@ -124,11 +159,7 @@ private object CaptureAttachment : ActivityResultContracts.TakePicture() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(enabled = !busy, onClick = {
                             vm.openAttachment(row) { file ->
-                                val uri = FileProvider.getUriForFile(context, authority, file)
-                                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, row.mime)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                try { context.startActivity(intent) }
-                                catch (_: ActivityNotFoundException) { vm.notify("Nenhum aplicativo disponível para abrir este formato.") }
+                                openAttachmentFile(context, file, row.mime, vm::notify)
                             }
                         }) { Icon(if (item.available) Icons.AutoMirrored.Rounded.OpenInNew else Icons.Rounded.Download,
                             if (item.available) "Abrir anexo" else "Baixar anexo") }

@@ -3,9 +3,11 @@ package app.keevo.data
 import android.content.Context
 import androidx.room.withTransaction
 import app.keevo.attachment.AttachmentRow
+import app.keevo.attachment.LocalAttachments
 import app.keevo.attachment.attachmentFiles
 import app.keevo.attachment.saveRecovery
 import app.keevo.core.*
+import app.keevo.core.attachment.Attachment
 import app.keevo.core.attachment.KeevoArchive
 import app.keevo.core.attachment.PreparedArchive
 import app.keevo.sync.markLocalChanges
@@ -41,7 +43,18 @@ class LedgerStore internal constructor(
     suspend fun load(): Ledger = withContext(Dispatchers.IO) { mutex.withLock {
         db.withTransaction { Schema2Sql.checkReferences(db.openHelper.writableDatabase); activeRows().validated() }
     } }
-    suspend fun update(transform: (Ledger) -> Ledger): Ledger = withContext(Dispatchers.IO) {
+    suspend fun update(transform: (Ledger) -> Ledger): Ledger = write(transform)
+
+    internal suspend fun updateExpense(expenseId: String, additions: List<Attachment>, removals: Set<String>,
+                                       transform: (Ledger) -> Ledger): Ledger = write(transform) {
+        if (additions.isNotEmpty() || removals.isNotEmpty()) {
+            check(db.attachments().hasExpense(expenseId)) { "O lançamento não está disponível para anexar arquivos." }
+            LocalAttachments(context, db).applyDraft(expenseId, additions, removals)
+        }
+    }
+
+    private suspend fun write(transform: (Ledger) -> Ledger, writeAttachments: suspend () -> Unit = {}): Ledger =
+        withContext(Dispatchers.IO) {
         val (saved, sharedWrite) = mutex.withLock { db.withTransaction {
             Schema2Sql.checkReferences(db.openHelper.writableDatabase)
             val before = activeRows()
@@ -50,6 +63,7 @@ class LedgerStore internal constructor(
             Backups.validate(next)
             val changed = db.sync().markLocalChanges(previous, next)
             db.ledger().writeRows(before, LedgerRows.from(next, ACTIVE_SLOT))
+            writeAttachments()
             Schema2Sql.checkReferences(db.openHelper.writableDatabase)
             next to changed
         } }

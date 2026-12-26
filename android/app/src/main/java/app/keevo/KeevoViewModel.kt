@@ -4,13 +4,16 @@ import android.app.Application
 import android.net.Uri
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.keevo.core.*
+import app.keevo.core.attachment.Attachment
 import app.keevo.core.attachment.KeevoArchive
 import app.keevo.core.attachment.PreparedArchive
 import app.keevo.attachment.*
 import app.keevo.data.KeevoDatabase
 import app.keevo.core.sync.AggregateKey
+import app.keevo.core.sync.syncJson
 import app.keevo.data.LedgerStore
 import app.keevo.data.LedgerRecovery
 import app.keevo.sync.ConflictChoice
@@ -36,6 +39,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.Closeable
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 
 internal sealed interface RestorePreview : Closeable {
     val ledger: Ledger
@@ -59,7 +63,7 @@ internal sealed interface RestorePreview : Closeable {
     }
 }
 
-class KeevoViewModel(application: Application) : AndroidViewModel(application) {
+class KeevoViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     private val store = LedgerStore.create(application)
     private val _ledger = MutableStateFlow<Ledger?>(null)
     val ledger = _ledger.asStateFlow()
@@ -87,6 +91,16 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     internal val showSyncDiagnostic = _showSyncDiagnostic.asStateFlow()
     internal val attachmentChanges = AttachmentSync.updates
     internal val attachmentStatus = AttachmentSync.status
+    private val draftFiles = DraftAttachmentFiles(application)
+    private val draftStateKey = "expense-draft-attachments"
+    private val _draftAttachments = MutableStateFlow(
+        savedState.get<String>(draftStateKey)?.let { syncJson.decodeFromString<List<Attachment>>(it) }.orEmpty()
+    )
+    internal val draftAttachments = _draftAttachments.asStateFlow()
+    private val _draftAttachmentError = MutableStateFlow<String?>(null)
+    internal val draftAttachmentError = _draftAttachmentError.asStateFlow()
+
+    internal fun reportDraftAttachmentError(message: String) { _draftAttachmentError.value = message }
     private val _wifiAttachments = MutableStateFlow(wifiAttachments(application))
     internal val wifiAttachmentDownloads = _wifiAttachments.asStateFlow()
 
@@ -103,6 +117,38 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal suspend fun attachmentsFor(id: String): List<VisibleAttachment> = withAttachments { it.list(id) }
+    private fun storeDraftAttachments(rows: List<Attachment>) {
+        savedState[draftStateKey] = syncJson.encodeToString(rows)
+        _draftAttachments.value = rows
+    }
+    internal fun stageExpenseAttachment(draftId: String, uri: Uri, cameraFile: File?) = operation {
+        _draftAttachmentError.value = null
+        val attachment = try {
+            withContext(Dispatchers.IO) { draftFiles.add(draftId, uri, if (cameraFile != null) "Foto.jpg" else null) }
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            reportDraftAttachmentError("Não foi possível adicionar o anexo. Use um PDF ou uma imagem compatível de até 20 MB e confira o espaço disponível.")
+            return@operation
+        } finally { cameraFile?.delete() }
+        storeDraftAttachments(_draftAttachments.value + attachment)
+    }
+    internal fun removeExpenseAttachment(attachment: Attachment) = operation {
+        val remaining = _draftAttachments.value.filterNot { it.id == attachment.id }
+        withContext(Dispatchers.IO) { draftFiles.remove(attachment, remaining) }
+        storeDraftAttachments(remaining)
+    }
+    internal fun openDraftAttachment(attachment: Attachment, open: (File) -> Unit) = operation {
+        try { open(withContext(Dispatchers.IO) { draftFiles.original(attachment) }) }
+        catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            reportDraftAttachmentError("Não foi possível abrir o anexo. Se o arquivo temporário não estiver disponível, adicione-o novamente.")
+        }
+    }
+    internal fun discardExpenseDraft(draftId: String) {
+        _draftAttachmentError.value = null
+        storeDraftAttachments(_draftAttachments.value.filterNot { it.expenseId == draftId })
+        viewModelScope.launch(Dispatchers.IO) { draftFiles.clear(draftId) }
+    }
     internal fun addAttachment(expenseId: String, uri: Uri, cameraFile: File? = null) = operation {
         try { withAttachments { it.add(expenseId, uri, if (cameraFile != null) "Foto.jpg" else null) } }
         finally { cameraFile?.delete() }
@@ -221,8 +267,10 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
             .onFailure { if (ledger.preferences.notificationsEnabled) notify("Dados salvos. Não foi possível programar os avisos neste momento.") }
     }
     fun update(success: String? = null, transform: (Ledger) -> Ledger) = operation { _ledger.value = store.update(transform); schedule(_ledger.value!!); success?.let(::notify) }
-    fun saveExpense(expense: Expense, merchantName: String, onSaved: () -> Unit = {}) = operation {
-        _ledger.value = store.update { current ->
+    internal fun saveExpense(expense: Expense, merchantName: String, draftId: String, removedAttachments: Set<String>,
+                             onSaved: () -> Unit) = operation {
+        val additions = _draftAttachments.value.filter { it.expenseId == draftId }
+        _ledger.value = store.updateExpense(expense.id, additions, removedAttachments) { current ->
             val ledger = if (expense.paymentId == EntryPayments.missingId) EntryPayments.ensureMissing(current) else current
             val normalized = merchantName.trim().replace(Regex("\\s+"), " ")
             val merchant = if (normalized.isEmpty()) null else expense.merchantId?.let { id -> ledger.merchants.find { it.id == id } }
@@ -235,6 +283,11 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
                 filters = if (ledger.filters.space != saved.space) Filters(space = saved.space, vehicleIds = saved.vehicleId?.let { setOf(it) } ?: emptySet()) else ledger.filters.copy(vehicleIds = if (saved.space == Space.CAR) setOfNotNull(saved.vehicleId) else emptySet()),
                 preferences = ledger.preferences.copy(defaultSpace = saved.space, selectedVehicleId = saved.vehicleId?.takeIf { id -> ledger.vehicles.any { it.id == id && !it.archived } } ?: ledger.preferences.selectedVehicleId))
             saved.vehicleId?.let { changed.withTireReminder(it) } ?: changed
+        }
+        discardExpenseDraft(draftId)
+        if (additions.isNotEmpty() || removedAttachments.isNotEmpty()) {
+            AttachmentSync.changed()
+            AttachmentSync.schedule(getApplication())
         }
         schedule(_ledger.value!!)
         notify("Lançamento salvo.")

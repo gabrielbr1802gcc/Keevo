@@ -2,6 +2,9 @@ package app.keevo.ui
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -29,7 +32,9 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable fun ExpenseEditor(ledger: Ledger, existing: Expense?, onClose: () -> Unit, onSave: (Expense, String) -> Unit, onDelete: (String) -> Unit, onPayment: (PaymentMethod) -> Unit = {}, onManage: (String) -> Unit = {}, initialKind: EntryKind? = null, saving: Boolean = false, saveMessage: String? = null, onMerchant: (Merchant, (Merchant) -> Unit) -> Unit = { merchant, selected -> selected(merchant) },
-    canSave: Boolean = true, canDelete: Boolean = true, canCreateRelated: Boolean = true, onAttachments: (() -> Unit)? = null) {
+    canSave: Boolean = true, canDelete: Boolean = true, canCreateRelated: Boolean = true, onAttachments: (() -> Unit)? = null,
+    draftExpenseId: String? = null, hasAttachmentChanges: Boolean = false,
+    attachmentOptions: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val kind by rememberSaveable { mutableStateOf(existing?.let { kindOf(ledger, it) } ?: initialKind ?: EntryKind.HOME) }
@@ -63,13 +68,12 @@ import java.time.format.DateTimeFormatter
     var defaultsVehicle by rememberSaveable { mutableStateOf(initialVehicle) }
     val reasonId = existing?.reasonId.orEmpty()
     var description by rememberSaveable { mutableStateOf(existing?.description.orEmpty()) }
-    var discount by rememberSaveable { mutableStateOf(existing?.discountCents?.takeIf { it > 0 }?.let(Money::input).orEmpty()) }
     var merchantId by rememberSaveable { mutableStateOf(existing?.merchantId ?: defaultMerchant?.id) }
     var itemDrafts by rememberSaveable { mutableStateOf(existing?.serviceItems?.map { listOf(it.id, it.serviceTypeId.orEmpty(), it.name, Money.input(it.amountCents), it.sourceId.orEmpty()) } ?: emptyList<List<String>>()) }
     val itemTotal = runCatching { itemDrafts.fold(0L) { a, item -> Math.addExact(a, Money.parseNonNegative(item[3])) } }.getOrNull()
     var fullTank by rememberSaveable { mutableStateOf(existing?.fullTank ?: false) }
     var missed by rememberSaveable { mutableStateOf(existing?.missedPrevious ?: false) }
-    var error by remember { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf("") }
     var delete by remember { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     val position = rememberPositionCapture { lat, lon -> latitude = lat; longitude = lon; positionEdited = true }
@@ -105,13 +109,13 @@ import java.time.format.DateTimeFormatter
         }
     }
     var submitted by remember { mutableStateOf(false) }
-    LaunchedEffect(saving) { if (!saving) { if (submitted) error = saveMessage ?: "Não foi possível salvar. Tente novamente."; submitted = false } }
+    LaunchedEffect(saving, saveMessage) { if (!saving) { if (submitted) error = saveMessage ?: "Não foi possível salvar. Tente novamente."; submitted = false } }
     val bringers = remember { listOf("top", "items", "fuel", "amount", "odometer", "options").associateWith { BringIntoViewRequester() } }
     val fieldFocus = remember { listOf("amount", "odometer", "PRICE", "VOLUME", "TOTAL").associateWith { FocusRequester() } }
-    val draft = listOf(description, categoryId, timeKnown.toString(), latitude.toString(), longitude.toString(), amount, merchant, note, place, time.toString(), liters, price, odometer, driverId, paymentId, vehicleId, fullTank.toString(), missed.toString(), discount, reasonId, itemDrafts.toString())
+    val draft = listOf(description, categoryId, timeKnown.toString(), latitude.toString(), longitude.toString(), amount, merchant, note, place, time.toString(), liters, price, odometer, driverId, paymentId, vehicleId, fullTank.toString(), missed.toString(), reasonId, itemDrafts.toString())
     val initialDraft = rememberSaveable { ArrayList(draft) }
-    var discard by remember { mutableStateOf(false) }
-    fun close() { if (!saving && !submitted) { if (draft != initialDraft) discard = true else onClose() } }
+    var discard by rememberSaveable { mutableStateOf(false) }
+    fun close() { if (!saving && !submitted) { if (draft != initialDraft || hasAttachmentChanges) discard = true else onClose() } }
     fun save() {
         if (!canSave || saving || submitted) return
         try {
@@ -121,8 +125,8 @@ import java.time.format.DateTimeFormatter
             require(kind != EntryKind.FUEL || historicFuel || EntryContext.compatibleFuels(ledger, vehicleId).any { it.id == selectedFuelId && it.unit == FuelUnit.LITER }) { "Configure e selecione um combustível líquido compatível em Configurações → Veículos." }
 
             val zone = ZoneId.of(existing?.zoneId ?: ZoneId.systemDefault().id)
-            val candidate = Expense(id = existing?.id ?: newId(), space = space, categoryId = categoryId, amountCents = if (kind == EntryKind.SERVICE && itemDrafts.isNotEmpty()) itemTotal ?: error("Preencha os valores dos procedimentos.") else Money.parse(amount), occurredAt = ZonedDateTime.ofLocal(time, zone, existing?.let { OffsetDateTime.parse(it.occurredAt).offset }).toOffsetDateTime().toString(), zoneId = zone.id, paymentId = paymentId,
-                vehicleId = vehicleId.takeIf { space == Space.CAR }, merchantId = merchantId, driverId = driverId.takeIf { space == Space.CAR && it.isNotBlank() }, reasonId = reasonId.takeIf(String::isNotBlank), discountCents = if (kind == EntryKind.FUEL || kind == EntryKind.OTHER) existing?.discountCents ?: 0 else discount.takeIf(String::isNotBlank)?.let(Money::parseNonNegative) ?: 0,
+            val candidate = Expense(id = existing?.id ?: draftExpenseId ?: newId(), space = space, categoryId = categoryId, amountCents = if (kind == EntryKind.SERVICE && itemDrafts.isNotEmpty()) itemTotal ?: error("Preencha os valores dos procedimentos.") else Money.parse(amount), occurredAt = ZonedDateTime.ofLocal(time, zone, existing?.let { OffsetDateTime.parse(it.occurredAt).offset }).toOffsetDateTime().toString(), zoneId = zone.id, paymentId = paymentId,
+                vehicleId = vehicleId.takeIf { space == Space.CAR }, merchantId = merchantId, driverId = driverId.takeIf { space == Space.CAR && it.isNotBlank() }, reasonId = reasonId.takeIf(String::isNotBlank), discountCents = existing?.discountCents ?: 0,
                 fuelId = if (kind != EntryKind.FUEL) null else if (historicFuel) existing?.fuelId else selectedFuelId, distanceUnit = vehicles.find { it.id == vehicleId }?.distanceUnit ?: DistanceUnit.KM,
                 serviceItems = if (kind == EntryKind.SERVICE) itemDrafts.map { ServiceItem(id = it[0], serviceTypeId = it[1].takeIf(String::isNotBlank), name = it[2], amountCents = Money.parseNonNegative(it[3]), sourceId = it[4].takeIf(String::isNotBlank)) } else emptyList(),
                 description = description.trim(), externalSource = existing?.externalSource, timeKnown = timeKnown, note = note.trim(), place = place.trim(), latitude = latitude, longitude = longitude,
@@ -213,16 +217,22 @@ import java.time.format.DateTimeFormatter
                         if (kind == EntryKind.FUEL) PaymentPicker(ledger, paymentId, { paymentId = it }, Modifier.weight(1f))
                     }
                 }
-                if (kind != EntryKind.OTHER) TextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) { Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null); Text(if (advanced) " Menos opções" else " Mais opções") }
-                if (advanced || kind == EntryKind.OTHER) {
-                    Spacer(Modifier.bringIntoViewRequester(bringers.getValue("options")))
-                    if (kind != EntryKind.FUEL && kind != EntryKind.OTHER) DecimalEntry(discount, { discount = it }, "Desconto já incluído no total (R$, opcional)")
-
-                    if (kind != EntryKind.OTHER) existing?.externalSource?.let { source -> Text("Importado do Drivvo${if (source.volumeDerived) " · volume derivado" else ""}" + source.originalDriver?.let { " · motorista de origem: $it" }.orEmpty() + source.originalPayment?.let { " · pagamento de origem: $it" }.orEmpty(), style = MaterialTheme.typography.bodySmall) }
-                    if (space == Space.CAR && kind != EntryKind.FUEL) OutlinedTextField(odometer, { odometer = it.take(16) }, label = { Text("Hodômetro (${vehicles.find { it.id == vehicleId }?.distanceUnit?.symbol ?: "km"}, opcional)") }, modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus.getValue("odometer")).bringIntoViewRequester(bringers.getValue("odometer")), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    if (kind == EntryKind.FUEL) Toggle("Não registrei o abastecimento anterior", missed, { missed = it }, "Reinicia o cálculo para não distorcer a média.")
-                    OutlinedTextField(note, { note = it.take(2000) }, label = { Text("Observações (opcional)") }, modifier = Modifier.fillMaxWidth(), minLines = if (kind == EntryKind.OTHER) 1 else 2, maxLines = 5)
-                    if (canSave && canCreateRelated && kind != EntryKind.OTHER) TextButton(onClick = { paymentDialog = true }) { Text("Cadastrar pagamento") }
+                if (!advanced) TextButton(onClick = { advanced = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.ExpandMore, null)
+                    Text(" Mais opções")
+                }
+                AnimatedVisibility(visible = advanced, enter = fadeIn(tween(150))) {
+                    Column(
+                        Modifier.fillMaxWidth().bringIntoViewRequester(bringers.getValue("options")),
+                        verticalArrangement = Arrangement.spacedBy(if (kind == EntryKind.FUEL) 10.dp else 12.dp)
+                    ) {
+                        if (kind != EntryKind.OTHER) existing?.externalSource?.let { source -> Text("Importado do Drivvo${if (source.volumeDerived) " · volume derivado" else ""}" + source.originalDriver?.let { " · motorista de origem: $it" }.orEmpty() + source.originalPayment?.let { " · pagamento de origem: $it" }.orEmpty(), style = MaterialTheme.typography.bodySmall) }
+                        if (space == Space.CAR && kind != EntryKind.FUEL) OutlinedTextField(odometer, { odometer = it.take(16) }, label = { Text("Hodômetro (${vehicles.find { it.id == vehicleId }?.distanceUnit?.symbol ?: "km"}, opcional)") }, modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus.getValue("odometer")).bringIntoViewRequester(bringers.getValue("odometer")), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        if (kind == EntryKind.FUEL) Toggle("Não registrei o abastecimento anterior", missed, { missed = it }, "Reinicia o cálculo para não distorcer a média.")
+                        OutlinedTextField(note, { note = it.take(2000) }, label = { Text("Observações (opcional)") }, modifier = Modifier.fillMaxWidth(), minLines = if (kind == EntryKind.OTHER) 1 else 2, maxLines = 5)
+                        attachmentOptions()
+                        if (canSave && canCreateRelated && kind != EntryKind.OTHER) TextButton(onClick = { paymentDialog = true }) { Text("Cadastrar pagamento") }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }

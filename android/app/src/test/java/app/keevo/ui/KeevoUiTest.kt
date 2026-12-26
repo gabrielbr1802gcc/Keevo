@@ -243,6 +243,34 @@ class KeevoUiTest {
         compose.onNodeWithContentDescription("Salvar").performClick()
         compose.runOnIdle { assertEquals(700L, saved?.discountCents); assertEquals("ethanol", saved?.fuelId) }
     }
+    @Test fun `extra fields stay expanded across activity state restoration and historical discount is kept`() {
+        val base = initialLedger()
+        val row = Expense(space = Space.HOME, categoryId = base.categories.first().id, paymentId = "cash",
+            amountCents = 1800, discountCents = 300, entryKind = EntryKind.HOME)
+        var saved: Expense? = null
+        val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        restoration.setContent {
+            KeevoTheme("dark") {
+                ExpenseEditor(base, row, {}, { expense, _ -> saved = expense }, {},
+                    attachmentOptions = { androidx.compose.material3.Text("Adicionar anexo") })
+            }
+        }
+        compose.onNodeWithText("Adicionar anexo").assertDoesNotExist()
+        compose.onNodeWithText("Mais opções", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Observações (opcional)").performScrollTo().performTextInput("Rascunho sintético")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Mais opções", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Menos opções", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Desconto", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Adicionar anexo").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Salvar").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Salvar").performClick()
+        compose.runOnIdle {
+            assertEquals("Rascunho sintético", saved?.note)
+            assertEquals(300L, saved?.discountCents)
+            assertEquals(1800L, saved?.amountCents)
+        }
+    }
     @Test fun `report month year total use distinct amounts and preserve scope`() {
         val base = initialLedger(); val month = java.time.YearMonth.now()
         val values = listOf(month.atDay(1) to 1000L, month.minusMonths(1).atDay(1) to 2000L, month.minusYears(1).atDay(1) to 4000L)

@@ -137,7 +137,33 @@ internal const val RESTORE_PAIRED_WARNING = "Desvincule a sincronização antes 
     if (ledger != null && hub && canCreate) EntryHub(ledger.filters.space, { hub = false }, { kind -> selectedKind = kind; editedId = null; hub = false; editor = true }, { hub = false; editedReminderId = null; reminderEditor = true })
     if (ledger != null && reminderEditor) ReminderEditor(ledger, { reminderEditor = false }, { reminder -> vm.saveReminder(reminder) { reminderEditor = false; tab = "reminders" } }, existing = editedReminderId?.let { id -> ledger.reminders.find { it.id == id } }, onManageVehicles = { managementPage = "vehicles" }, saving = busy, saveMessage = message, canSave = if (editedReminderId == null) canCreate else canUpdate)
     if (ledger != null && csv != null) DrivvoImportScreen(ledger, csv!!, busy, vm::cancelCsv, vm::importCsv) { managementPage = "vehicles" }
-    if (ledger != null && editor) ExpenseEditor(ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, { editor = false }, { expense, merchant -> vm.saveExpense(expense, merchant) { editor = false } }, { id -> vm.deleteExpense(id) { editor = false } }, onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } }, onManage = { managementPage = it }, initialKind = selectedKind, saving = busy, saveMessage = message, onMerchant = vm::saveMerchant, canSave = if (editedId == null) canCreate else canUpdate, canDelete = canDelete, canCreateRelated = canCreate, onAttachments = { attachmentExpense = editedId })
+    if (ledger != null && editor) {
+        val draftId = rememberSaveable { newId() }
+        var removedAttachments by rememberSaveable { mutableStateOf(emptyList<String>()) }
+        val draftAttachments by vm.draftAttachments.collectAsStateWithLifecycle()
+        val files = draftAttachments.filter { it.expenseId == draftId }
+        val canSaveExpense = if (editedId == null) canCreate else canUpdate
+        fun closeEditor() {
+            vm.discardExpenseDraft(draftId)
+            editor = false
+        }
+        ExpenseEditor(
+            ledger, editedId?.let { id -> ledger.expenses.find { it.id == id } }, ::closeEditor,
+            onSave = { expense, merchant -> vm.saveExpense(expense, merchant, draftId, removedAttachments.toSet()) { editor = false } },
+            onDelete = { id -> vm.deleteExpense(id, ::closeEditor) },
+            onPayment = { payment -> vm.update { it.copy(payments = it.payments + payment) } },
+            onManage = { managementPage = it }, initialKind = selectedKind, saving = busy, saveMessage = message,
+            onMerchant = vm::saveMerchant, canSave = canSaveExpense, canDelete = canDelete,
+            canCreateRelated = canCreate, onAttachments = { attachmentExpense = editedId },
+            draftExpenseId = draftId, hasAttachmentChanges = files.isNotEmpty() || removedAttachments.isNotEmpty()
+        ) {
+            ExpenseAttachmentOptions(
+                vm, draftId, editedId, files, removedAttachments,
+                removeSaved = { removedAttachments = removedAttachments + it },
+                canAdd = canSaveExpense && canCreate, canRemove = canSaveExpense && canDelete, enabled = !busy
+            )
+        }
+    }
     attachmentExpense?.let { id -> AttachmentScreen(vm, id, canCreate, canDelete) { attachmentExpense = null } }
     if (ledger != null && drivvoJson != null) DrivvoJsonImportScreen(ledger, drivvoJson!!, busy, vm::cancelDrivvoJson, vm::importDrivvoJson) { managementPage = "vehicles" }
     if (ledger != null && managementPage != null) Dialog(onDismissRequest = { managementPage = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

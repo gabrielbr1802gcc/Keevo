@@ -8,17 +8,13 @@ Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
 ## 0.4.0 release candidate
 
-[Download Keevo 0.4.0-rc.3](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.3). Install it over the existing official build to keep your local data. Export a JSON backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
+[Download Keevo 0.4.0-rc.4](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.4). Install it over the existing official build to keep your local data. Export a backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
 
-Private sync is opt-in. Keevo works offline with no server configured. Pairing requires a one-time operator invitation and trusted HTTPS. You can import a private CA scoped to your server profile. See the [CA setup and fingerprint check](docs/tls-ca-privada.md), [Debian 13 deployment guide](server/README.md) and [protocol and limits](docs/sincronizacao-privada.md).
+Open **Mais opções** to add images, PDFs or a photo before saving an expense. Files stay on the device until the expense is saved. Saved expenses still have an attachment menu. Keevo can export and restore a complete ZIP with original attachments. Financial JSON is still available and includes history without attachments.
 
-Paired devices schedule sync when Keevo opens or a shared record changes, with batching and a 15-minute periodic worker. Operators can manage per-device permissions. To review conflicts, choose a version for each affected expense. The latest sync result and pending changes are available in the private sync menu. The API stays on protocol v1. See the [server upgrade and permissions guide](server/README.md).
+Private sync is opt-in. Keevo works offline with no server configured. Pairing requires a one-time operator invitation and trusted HTTPS. Devices can trust a private CA scoped to the server profile. The API keeps financial protocol v1 and negotiates attachments independently. See the [CA setup](docs/tls-ca-privada.md) and the [Debian 13 deployment guide](server/README.md).
 
-Room upgrades to schema 5 and preserves the financial data and pending sync changes. The JSON backup format remains at schema 4 and reads schemas 1–4. Device credentials, server trust settings, and diagnostic visibility stay outside financial backups. See the [server backup and recovery guide](docs/recuperacao-sync.md).
-
-## CAS integration development build
-
-The local `dev/cas-integration` branch keeps the RC.3 interface and adds attachments, full archive backup and Room 7. It uses the Keevo Dev app ID. See the [Android and backend upgrade guide](docs/integracao-cas.md).
+Room upgrades to schema 7. Financial JSON continues to use schema 4 and reads schemas 1–4. Transition and recovery procedures are in the [upgrade guide](docs/integracao-cas.md) and the [archive guide](docs/backup-completo.md).
 
 ## New in 0.3.3
 
@@ -78,7 +74,7 @@ Non-liter refueling/charging, hour meters, vehicle images/attachments, and autom
 
 Download `Keevo-0.3.3.apk` from Releases, open it on Android, and allow installation from the app used to download it. Install updates over the existing app; **do not uninstall**. The package ID and original signing key are preserved.
 
-The development branch offers **Exportar backup completo** under **Ajustes → Dados e privacidade**. It creates a portable ZIP with financial history and attachment originals. The standalone financial JSON remains available. Restoring a full archive works offline and keeps the previous state available in Settings. See the [technical guide to the archive format, compatibility and recovery](docs/backup-completo.md).
+The 0.4.0-rc.4 pre-release offers **Exportar backup completo** under **Ajustes → Dados e privacidade**. It creates a portable ZIP with financial history and attachment originals. The standalone financial JSON remains available. Restoring a full archive works offline and keeps the previous state available in Settings. See the [technical guide to the archive format, compatibility and recovery](docs/backup-completo.md).
 
 ## Import from Drivvo
 

@@ -39,33 +39,51 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
     }
 
     suspend fun add(expenseId: String, uri: Uri, nameOverride: String? = null): Attachment = withContext(Dispatchers.IO) {
-        val job = currentCoroutineContext()
-        val resolver = context.contentResolver
-        val suppliedName = nameOverride ?: resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        }
-        val name = suppliedName.orEmpty().filterNot { it.isISOControl() || it == '/' || it == '\\' }.trim().take(180).ifBlank { "Anexo" }
-        requireNotNull(resolver.openInputStream(uri)) { "Não foi possível abrir o arquivo escolhido." }.use { input ->
-            files.receive(MAX_ATTACHMENT_BYTES) { buffer -> job.ensureActive(); input.read(buffer) }.use { staged ->
-                val attachment = Attachment(UUID.randomUUID().toString(), expenseId, staged.sha256, name,
-                    staged.mime, staged.size, Instant.now().toString()).also { it.validate() }
-                db.withTransaction {
-                    val session = db.sync().session()
-                    require(dao.hasExpense(expenseId)) { "Salve o lançamento antes de anexar um arquivo." }
-                    require(session == null || DevicePermission.CREATE in session.editPermissions()) {
-                        "Este aparelho não tem permissão para adicionar anexos."
-                    }
-                    files.install(staged, durable = true, checkActive = { job.ensureActive() })
-                    job.ensureActive()
-                    dao.save(AttachmentRow.from(attachment, session?.datasetId))
+        files.importAttachment(context, expenseId, uri, nameOverride) { attachment, staged, checkActive ->
+            db.withTransaction {
+                val session = db.sync().session()
+                require(dao.hasExpense(expenseId)) { "Salve o lançamento antes de anexar um arquivo." }
+                require(session == null || DevicePermission.CREATE in session.editPermissions()) {
+                    "Este aparelho não tem permissão para adicionar anexos."
                 }
-                attachment
+                files.install(staged, durable = true, checkActive = checkActive)
+                dao.save(AttachmentRow.from(attachment, session?.datasetId))
             }
+        }
+    }
+
+    /** Called inside the same Room transaction that writes the expense and financial outbox. */
+    suspend fun applyDraft(expenseId: String, additions: List<Attachment>, removals: Set<String>) {
+        val session = db.sync().session()
+        require(additions.isEmpty() || session == null || DevicePermission.CREATE in session.editPermissions()) {
+            "Este aparelho não tem permissão para adicionar anexos."
+        }
+        for (id in removals) {
+            val row = dao.get(id) ?: continue
+            require(row.expenseId == expenseId) { "O anexo pertence a outro lançamento." }
+            if (!row.deleted) markRemoved(row)
+        }
+        val job = currentCoroutineContext()
+        val drafts = DraftAttachmentFiles(context)
+        for (draft in additions) {
+            val attachment = draft.copy(expenseId = expenseId)
+            val source = drafts.original(draft)
+            source.inputStream().use { input ->
+                files.receive(draft.size) { buffer -> job.ensureActive(); input.read(buffer) }.use { staged ->
+                    staged.verify(draft)
+                    files.install(staged, durable = true, repairLocalCopy = true) { job.ensureActive() }
+                }
+            }
+            dao.save(AttachmentRow.from(attachment, session?.datasetId))
         }
     }
 
     suspend fun remove(id: String) = db.withTransaction {
         val row = dao.get(id) ?: return@withTransaction
+        markRemoved(row)
+    }
+
+    private suspend fun markRemoved(row: AttachmentRow) {
         val session = db.sync().session()
         require(session == null || row.datasetId in setOf(null, session.datasetId))
         require(session == null || DevicePermission.DELETE in session.editPermissions()) {
@@ -88,5 +106,26 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
             dao.save(current.copy(downloadRequested = true))
         }
         null
+    }
+}
+
+internal suspend fun CasFiles.importAttachment(
+    context: Context, expenseId: String, uri: Uri, nameOverride: String?,
+    install: suspend (Attachment, PreparedAttachment, checkActive: () -> Unit) -> Unit
+): Attachment {
+    val job = currentCoroutineContext()
+    val resolver = context.contentResolver
+    val suppliedName = nameOverride ?: resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+    }
+    val name = suppliedName.orEmpty().filterNot { it.isISOControl() || it == '/' || it == '\\' }
+        .trim().take(180).ifBlank { "Anexo" }
+    return requireNotNull(resolver.openInputStream(uri)) { "Não foi possível abrir o arquivo escolhido." }.use { input ->
+        receive(MAX_ATTACHMENT_BYTES) { buffer -> job.ensureActive(); input.read(buffer) }.use { staged ->
+            val attachment = Attachment(UUID.randomUUID().toString(), expenseId, staged.sha256, name,
+                staged.mime, staged.size, Instant.now().toString()).also { it.validate() }
+            install(attachment, staged) { job.ensureActive() }
+            attachment
+        }
     }
 }

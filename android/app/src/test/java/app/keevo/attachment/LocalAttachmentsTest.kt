@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.keevo.core.*
 import app.keevo.core.attachment.*
 import app.keevo.core.sync.PairResult
+import app.keevo.core.sync.SyncPermissions
 import app.keevo.data.KeevoDatabase
 import app.keevo.data.LedgerStore
 import app.keevo.sync.ACTIVE
@@ -33,11 +34,89 @@ class LocalAttachmentsTest {
     @After fun clean() {
         context.deleteDatabase(name)
         File(context.filesDir, "attachment-objects").deleteRecursively()
+        File(context.cacheDir, "attachment-drafts").deleteRecursively()
     }
 
     private suspend fun seed(db: KeevoDatabase) = LedgerStore(context, db).update {
         it.copy(expenses = listOf(Expense(id = expenseId, space = Space.HOME, categoryId = it.categories.first().id,
             amountCents = 120, paymentId = "cash")))
+    }
+
+    private fun Ledger.created() = copy(expenses = expenses + Expense(id = "synthetic-created",
+        space = Space.HOME, categoryId = categories.first().id, amountCents = 590, paymentId = "cash"))
+
+    @Test fun `unsaved attachments stay out of queues and committed originals are deduplicated across expenses`() = runBlocking {
+        val draftId = newId()
+        val drafts = DraftAttachmentFiles(context)
+        val db = KeevoDatabase.builder(context, name).build()
+        val local = LocalAttachments(context, db)
+        val input = File.createTempFile("synthetic-input", ".pdf", context.cacheDir)
+        try {
+            seed(db)
+            input.writeBytes(bytes)
+            val pdf = drafts.add(draftId, Uri.fromFile(input), "Sintético.pdf")
+            val shared = local.add(expenseId, Uri.fromFile(input), "Referência existente.pdf")
+            val copy = drafts.add(draftId, Uri.fromFile(input), "Cópia removida.pdf")
+            drafts.remove(copy, listOf(pdf))
+            val pngBytes = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN58AAAAASUVORK5CYII=")
+            input.writeBytes(pngBytes)
+            val image = drafts.add(draftId, Uri.fromFile(input), "Sintético.png")
+            val session = SyncSession(datasetId = profile.datasetId, deviceId = profile.deviceId, mode = ACTIVE)
+            db.sync().save(session)
+            assertNull(db.attachments().get(pdf.id))
+            assertNull(db.attachments().get(image.id))
+            assertTrue(db.sync().dirty().isEmpty())
+            val ledger = LedgerStore(context, db).updateExpense("synthetic-created", listOf(pdf, image), emptySet()) { it.created() }
+            drafts.clear(draftId)
+            assertEquals(710L, ledger.expenses.sumOf { it.amountCents })
+            assertEquals("synthetic-created", db.sync().dirty().single().aggregateId)
+            assertEquals(setOf(pdf.id, image.id), db.attachments().uploads(profile.datasetId)
+                .filter { it.expenseId == "synthetic-created" }.map { it.id }.toSet())
+            assertNull(db.attachments().get(copy.id))
+            assertEquals(shared.sha256, db.attachments().get(pdf.id)?.sha256)
+            assertArrayEquals(bytes, local.openOrRequest(shared.id)!!.readBytes())
+            assertArrayEquals(bytes, local.openOrRequest(pdf.id)!!.readBytes())
+            assertArrayEquals(pngBytes, local.openOrRequest(image.id)!!.readBytes())
+            assertEquals(2, File(context.filesDir, "attachment-objects").walk().count { it.isFile })
+        } finally { input.delete(); db.close() }
+    }
+
+    @Test fun `permission loss and partial attachment failure preserve the draft and roll back the expense and outbox`() = runBlocking {
+        val draftId = newId()
+        val drafts = DraftAttachmentFiles(context)
+        val db = KeevoDatabase.builder(context, name).build()
+        val input = File.createTempFile("synthetic-rollback", ".pdf", context.cacheDir)
+        try {
+            val before = seed(db)
+            input.writeBytes(bytes)
+            val local = LocalAttachments(context, db)
+            val saved = local.add(expenseId, Uri.fromFile(input), "PDF existente.pdf")
+            val staged = drafts.add(draftId, Uri.fromFile(input), "PDF temporário.pdf")
+            val session = SyncSession(datasetId = profile.datasetId, deviceId = profile.deviceId, mode = ACTIVE,
+                permissionsMask = SyncPermissions.parse("ru").mask)
+            db.sync().save(session)
+            val store = LedgerStore(context, db)
+            assertTrue(runCatching {
+                store.updateExpense(expenseId, listOf(staged), emptySet()) { it.copy(expenses = it.expenses.map { row -> row.copy(note = "Edição sintética") }) }
+            }.isFailure)
+            db.sync().save(session.copy(permissionsMask = SyncPermissions.parse("rcu").mask))
+            assertTrue(runCatching {
+                store.updateExpense(expenseId, emptyList(), setOf(saved.id)) { it }
+            }.isFailure)
+            val unavailable = staged.copy(id = newId(), sha256 = "f".repeat(64))
+            assertTrue(runCatching {
+                store.updateExpense("synthetic-created", listOf(staged, unavailable), emptySet()) { it.created() }
+            }.isFailure)
+            assertEquals(before, store.load())
+            assertTrue(db.sync().dirty().isEmpty())
+            assertNull(db.attachments().get(staged.id))
+            assertArrayEquals(bytes, drafts.original(staged).readBytes())
+            assertEquals(saved.id, local.list(expenseId).single().row.id)
+            drafts.clear(draftId)
+            assertTrue(runCatching { drafts.original(staged) }.isFailure)
+            assertArrayEquals(bytes, local.openOrRequest(saved.id)!!.readBytes())
+        } finally { input.delete(); db.close() }
     }
 
     @Test fun `offline import preserves original bytes and json restore leaves independent references intact`() = runBlocking {
