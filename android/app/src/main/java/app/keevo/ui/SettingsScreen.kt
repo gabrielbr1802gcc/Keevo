@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
     var namedForm by remember { mutableStateOf(false) }; var namedId by remember { mutableStateOf<String?>(null) }; var namedValue by remember { mutableStateOf("") }
     val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre", "sync" to "Sincronização privada")
     val sync by vm.sync.collectAsStateWithLifecycle()
+    val showSyncDiagnostic by vm.showSyncDiagnostic.collectAsStateWithLifecycle()
     val access = sync?.editPermissions() ?: SyncPermissions.ALL
     val canCreate = DevicePermission.CREATE in access
     val canUpdate = DevicePermission.UPDATE in access
@@ -51,6 +52,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
     BackHandler(enabled = page.isNotEmpty() || onExit != null) { if (page.isEmpty()) onExit?.invoke() else back() }
     Scaffold(modifier = Modifier.fillMaxSize(), topBar = { TopAppBar(title = { Text(titles[page] ?: "Configurações") }, navigationIcon = {
         if (page.isNotEmpty() || onExit != null) IconButton(onClick = { if (page.isEmpty()) onExit?.invoke() else back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar") }
+    }, actions = {
+        if (page == "sync") SyncDiagnosticMenu(showSyncDiagnostic, vm::setShowSyncDiagnostic)
     }) }) { padding ->
         LazyColumn(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (page.isEmpty()) {
@@ -111,7 +114,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                     item { Button(enabled = canCreate, onClick = { category = null; categoryForm = true }) { Text("Nova categoria") } }
                     items(ledger.categories, key = { it.id }) { c -> ManagementRow("${c.space.label()} · ${c.name}", c.archived, { category = c; categoryForm = true }, { vm.update { l -> l.copy(categories = l.categories.map { if (it.id == c.id) it.copy(archived = !it.archived) else it }) } }, canEdit = canUpdate) }
                 }
-                "sync" -> item { SyncSettings(vm) }
+                "sync" -> {
+                    item("sync-form") { SyncSettings(vm) }
+                    if (showSyncDiagnostic) item("sync-diagnostic") { SyncDiagnosticPanel(vm) }
+                }
                 "data" -> {
                     item { Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exportar backup JSON Keevo") } }
                     item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Restaurar backup JSON Keevo") } }

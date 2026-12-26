@@ -4,17 +4,17 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
-Etapa atual: diagnóstico, recuperação e conflitos por lançamento na branch
-`dev/sync-recovery-observability`, derivada de `79cc68d`. Manter o app
+Entrega 0.4.0-rc.3 com base funcional em `db2ebb9`. Manter o app
 offline por padrão, os IDs e centavos do core e a leitura de backups lógicos 1–4.
 Room 5 acrescenta diagnóstico local e a página de conflito à sessão existente. Usar HTTPS
 com validação de cadeia e nome, segredos externos e testes sintéticos.
 
 Preservar as releases existentes, `app.keevo` e a variante `app.keevo.dev`.
-Limitar o trabalho à branch de desenvolvimento e a testes locais com dados
-sintéticos. Alterações na produção, publicação e merge na main ficam fora
-desta etapa. Ferramentas de recuperação só produzem candidatos separados,
-com reconciliação explícita antes de servir clientes.
+Publicar a pré-release e integrar à `main` após validação e auditoria.
+Preservar as branches de desenvolvimento e o servidor em produção.
+O diagnóstico detalhado é opcional e sua visibilidade pertence ao aparelho.
+Ferramentas de recuperação só produzem candidatos separados, com reconciliação
+explícita antes de servir clientes.
 
 O app Android e a distribuição instalável já existem. Consulte docs/estado.md para verificações e limitações reais. A exportação CSV permanece futura. A sincronização desta branch continua em validação para implantação privada. Importação CSV do Drivvo é parte da 0.2.0. Não confundir planejamento com funcionalidade entregue.
 

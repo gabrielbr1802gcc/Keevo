@@ -50,13 +50,16 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
     internal val syncDiagnostic = PrivateSync.updates.flatMapLatest { store.observeSyncDiagnostic() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     internal val syncRunning = PrivateSync.isRunning
+    private val syncUiPreferences = application.getSharedPreferences("sync_ui", Application.MODE_PRIVATE)
+    private val _showSyncDiagnostic = MutableStateFlow(syncUiPreferences.getBoolean("show_diagnostic", false))
+    internal val showSyncDiagnostic = _showSyncDiagnostic.asStateFlow()
     private val _serverTrust = MutableStateFlow<ServerTrust?>(null)
     internal val serverTrust = _serverTrust.asStateFlow()
     init {
         load()
         viewModelScope.launch {
             PrivateSync.updates.collect { generation ->
-                operation {
+                operation(showBusy = false) {
                     _sync.value = withContext(Dispatchers.IO) { PrivateSync.status(getApplication()) }
                     _serverTrust.value = withContext(Dispatchers.IO) {
                         runCatching { PrivateSync.readTrust(getApplication(), _sync.value != null) }
@@ -120,18 +123,24 @@ class KeevoViewModel(application: Application) : AndroidViewModel(application) {
         done()
         notify("Escolhas salvas. As outras alterações pendentes foram preservadas.")
     }
-    internal fun syncNow() = operation {
+    internal fun setShowSyncDiagnostic(show: Boolean) {
+        syncUiPreferences.edit().putBoolean("show_diagnostic", show).apply()
+        _showSyncDiagnostic.value = show
+    }
+
+    internal fun syncNow() = operation(showBusy = false) {
+        if (syncRunning.value) return@operation
         if (_sync.value?.blocked == "tls") withContext(Dispatchers.IO) { PrivateSync.retryTls(getApplication()) }
         else withContext(Dispatchers.IO) { SyncWorkSchedule.request(getApplication(), delay = 0) }
     }
     fun clearMessage() { _message.value = null }
     fun notify(text: String) { _message.value = text }
-    private fun operation(action: suspend () -> Unit) {
+    private fun operation(showBusy: Boolean = true, action: suspend () -> Unit) {
         viewModelScope.launch {
             operations.withLock {
-                _busy.value = true
+                if (showBusy) _busy.value = true
                 try { action() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; _message.value = e.message?.take(220) ?: "Não foi possível concluir a operação." }
-                finally { _busy.value = false }
+                finally { if (showBusy) _busy.value = false }
             }
         }
     }

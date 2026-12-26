@@ -109,8 +109,11 @@ com referências inexistentes removidas quando necessário.
 
 ### Diagnóstico e comparação
 
-O diagnóstico em **Ajustes → Sincronização privada** mostra o último ciclo
-concluído, a contagem de chaves distintas na outbox, estado atual, permissões,
+Em **Ajustes → Sincronização privada**, abra o menu de três pontos e ative
+**Exibir diagnóstico** para ver o painel abaixo dos controles. A preferência
+vem desativada e fica somente neste aparelho, fora dos backups e da sincronização.
+O painel mostra o último ciclo concluído, a contagem de chaves distintas
+na outbox, estado atual, permissões,
 motivos predefinidos e protocolo v1. Dados de diagnóstico ficam no aparelho.
 Detalhes financeiros aparecem somente ao abrir uma comparação. Tokens,
 payloads, nomes e mensagens de exceção ficam fora do diagnóstico.

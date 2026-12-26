@@ -3,12 +3,19 @@ package app.keevo.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -22,8 +29,8 @@ import app.keevo.sync.ConflictPreview
 import app.keevo.sync.ImportedCa
 import app.keevo.sync.ServerTrust
 import app.keevo.sync.SyncTransport
-import app.keevo.sync.SyncDiagnostic
 import app.keevo.sync.SyncAttemptFailure
+import app.keevo.sync.SyncSession
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -32,9 +39,6 @@ import java.time.format.DateTimeFormatter
     val state by vm.sync.collectAsStateWithLifecycle()
     val configured by vm.serverTrust.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    val diagnostic by vm.syncDiagnostic.collectAsStateWithLifecycle()
-    val running by vm.syncRunning.collectAsStateWithLifecycle()
-    val ledger by vm.ledger.collectAsStateWithLifecycle()
     var comparison by remember { mutableStateOf<ConflictPreview?>(null) }
     val current = state
     var host by remember(configured) { mutableStateOf(configured?.endpoint.orEmpty()) }
@@ -47,7 +51,9 @@ import java.time.format.DateTimeFormatter
     var imported by remember { mutableStateOf<Pair<String, ImportedCa>?>(null) }
     var compared by remember { mutableStateOf(false) }
     val endpoint = remember(host) { runCatching { SyncTransport.validateEndpoint(host).toString() }.getOrNull() }
-    val candidate = endpoint?.takeIf { !privateMode || caDer != null }?.let { ServerTrust(it, caDer.takeIf { privateMode }) }
+    val candidate = remember(endpoint, privateMode, caDer) {
+        endpoint?.takeIf { !privateMode || caDer != null }?.let { ServerTrust(it, caDer.takeIf { privateMode }) }
+    }
     val ca = remember(caDer) { caDer?.let { runCatching { ServerTrust("", it).certificate() }.getOrNull() } }
     var importFor by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -60,7 +66,6 @@ import java.time.format.DateTimeFormatter
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val paired = current != null
-        SyncDiagnosticPanel(paired, diagnostic, running)
         OutlinedTextField(host, { next ->
             if (runCatching { SyncTransport.validateEndpoint(next).toString() }.getOrNull() != endpoint) {
                 caDer = null
@@ -101,14 +106,15 @@ import java.time.format.DateTimeFormatter
             OutlinedButton(onClick = { action = "join" }, enabled = enabled) { Text("Entrar em conjunto existente") }
         } else {
             if (candidate != configured && validated) Button(enabled = !busy, onClick = { action = "apply" }) { Text("Aplicar confiança testada") }
-            val granted = diagnostic?.permissionsMask?.let(::SyncPermissions)
+            val granted = current.permissionsMask?.let(::SyncPermissions)
+            SyncStatusSummary(current, granted)
             if (granted != null && DevicePermission.READ !in granted) Text("A leitura é necessária para sincronizar no Android.")
             if (current.blocked in setOf(null, "tls", "permissions", "conflict") && candidate == configured) {
-                Button(onClick = vm::syncNow, enabled = !busy && !running) {
-                    Text(if (current.blocked == "conflict") "Verificar conflito e permissões" else "Sincronizar agora")
-                }
+                SyncNowButton(vm, busy, checkingConflict = current.blocked == "conflict")
             }
             if (current.blocked == "conflict") {
+                val diagnostic by vm.syncDiagnostic.collectAsStateWithLifecycle()
+                val running by vm.syncRunning.collectAsStateWithLifecycle()
                 if (diagnostic?.canCompare == true && (granted == null || DevicePermission.READ in granted)) {
                     OutlinedButton(onClick = { vm.compareSyncConflicts { comparison = it } }, enabled = !busy && !running) { Text("Comparar lançamentos") }
                 }
@@ -118,6 +124,7 @@ import java.time.format.DateTimeFormatter
         }
     }
     comparison?.let { preview ->
+        val ledger by vm.ledger.collectAsStateWithLifecycle()
         SyncConflictDialog(preview, ledger, busy, { comparison = null }) { choices ->
             vm.resolveSyncConflicts(preview, choices) { comparison = null }
         }
@@ -168,7 +175,59 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@Composable private fun SyncDiagnosticPanel(paired: Boolean, snapshot: SyncDiagnostic?, running: Boolean) {
+@Composable private fun SyncStatusSummary(session: SyncSession, granted: SyncPermissions?) {
+    Text(when (session.blocked) {
+        "conflict" -> "Sincronização pausada por conflito. Seus dados locais foram preservados."
+        "permissions" -> "Sincronização pausada por permissões. Seus dados e envios pendentes continuam no aparelho."
+        "credentials" -> "Credencial indisponível ou revogada. Desvincule este aparelho para parear novamente."
+        "tls" -> "O certificado do servidor não pôde ser validado. Confira o endereço e a confiança do certificado."
+        "limit" -> "O lote excede o limite de sincronização. Seus dados permanecem no aparelho."
+        "invalid" -> "O servidor recusou o lote. Seus dados permanecem no aparelho."
+        "cursor", "protocol" -> "O servidor e o aparelho precisam ser reconciliados antes de continuar."
+        else -> if (session.mode == ACTIVE) "Aparelho pareado." else "Primeira sincronização pendente."
+    })
+    val actions = mapOf(DevicePermission.READ to "ler", DevicePermission.CREATE to "criar",
+        DevicePermission.UPDATE to "editar", DevicePermission.DELETE to "excluir")
+    Text(granted?.let { permissions ->
+        "Permissões do servidor · " + actions.filterKeys { it in permissions }.values.joinToString(", ").ifEmpty { "nenhuma" }
+    } ?: "Permissões do servidor ainda não consultadas.", style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable private fun SyncNowButton(vm: KeevoViewModel, busy: Boolean, checkingConflict: Boolean) {
+    val running by vm.syncRunning.collectAsStateWithLifecycle()
+    Button(onClick = vm::syncNow, enabled = !busy, modifier = Modifier.semantics {
+        if (running) stateDescription = "Sincronização em andamento"
+    }) {
+        Text(if (checkingConflict) "Verificar conflito e permissões" else "Sincronizar agora")
+    }
+}
+
+@Composable internal fun SyncDiagnosticMenu(show: Boolean, onChange: (Boolean) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "Opções de sincronização") }
+        DropdownMenu(expanded, { expanded = false }) {
+            Row(
+                Modifier.widthIn(max = 280.dp).fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(show, role = Role.Switch) { checked ->
+                        onChange(checked)
+                        expanded = false
+                    }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Exibir diagnóstico", Modifier.weight(1f, fill = false))
+                Switch(checked = show, onCheckedChange = null)
+            }
+        }
+    }
+}
+
+@Composable internal fun SyncDiagnosticPanel(vm: KeevoViewModel) {
+    val session by vm.sync.collectAsStateWithLifecycle()
+    val snapshot = vm.syncDiagnostic.collectAsStateWithLifecycle().value
+    val running by vm.syncRunning.collectAsStateWithLifecycle()
+    val paired = session != null
     val granted = snapshot?.permissionsMask?.let(::SyncPermissions)
     val last = snapshot?.lastSuccessAt?.let {
         Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
