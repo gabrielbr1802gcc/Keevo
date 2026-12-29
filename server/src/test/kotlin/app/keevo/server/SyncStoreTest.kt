@@ -32,6 +32,40 @@ class SyncStoreTest {
     private fun bootstrap(ledger: Ledger) = operation(*SharedLedger.project(ledger).map { (key, value) -> Mutation(key, null, value) }.toTypedArray()).copy(requireEmpty = true)
     private fun expense(ledger: Ledger) = SharedLedger.project(ledger).entries.single { it.key.kind == AggregateKind.EXPENSE }
 
+    @Test fun `replacement revokes exactly one UUID preserves history and grants a single new identity`() {
+        val db = store()
+        val old = db.device("Synthetic")
+        val other = db.device("Synthetic")
+        db.push(db.datasetId, old.token, bootstrap(seed()))
+        val read = SyncPermissions.parse("r")
+        db.setPermissions(old.deviceId, read)
+        assertThrows(IllegalArgumentException::class.java) { db.replaceDevice(old.deviceId, false) }
+        assertThrows(IllegalArgumentException::class.java) { db.replaceDevice("Synthetic", true) }
+        assertEquals(read, db.permissions(db.datasetId, old.token))
+        val invitation = db.replaceDevice(old.deviceId, true)
+        assertThrows(IllegalArgumentException::class.java) { db.replaceDevice(old.deviceId, true) }
+        assertThrows(Denied::class.java) { db.pull(db.datasetId, old.token, 0) }
+        val next = store().pair(PairRequest(invitation, "Synthetic"))
+        assertThrows(Denied::class.java) { db.pair(PairRequest(invitation, "Duplicate")) }
+        assertNotEquals(old.deviceId, next.deviceId)
+        assertNotEquals(old.token, next.token)
+        assertEquals(read, db.permissions(db.datasetId, next.token))
+        assertEquals(db.pull(db.datasetId, other.token, 0), db.pull(db.datasetId, next.token, 0))
+        val restricted = db.replaceDevice(next.deviceId, true, SyncPermissions.NONE)
+        val blocked = db.pair(PairRequest(restricted, "Synthetic"))
+        assertThrows(PermissionDenied::class.java) { db.pull(db.datasetId, blocked.token, 0) }
+    }
+
+    @Test fun `invitation storage failure rolls back revocation`() {
+        val db = store()
+        val old = db.device("Rollback")
+        DriverManager.getConnection("jdbc:sqlite:" + folder.root.resolve("test.sqlite")).use {
+            it.createStatement().execute("CREATE TRIGGER reject BEFORE INSERT ON invitations BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+        }
+        assertThrows(java.sql.SQLException::class.java) { db.replaceDevice(old.deviceId, true) }
+        assertEquals(SyncPermissions.ALL, db.permissions(db.datasetId, old.token))
+    }
+
     @Test fun `invites expire are single use and revocation blocks both directions`() {
         val path = folder.root.toPath().resolve("expiry.sqlite")
         val first = SyncStore(path, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))

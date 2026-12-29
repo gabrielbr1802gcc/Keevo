@@ -92,3 +92,30 @@ backup first and choose **Entrar em conjunto existente**. When the server
 replica is applied, it becomes the active shared history and the previous
 local state goes into the app's recovery slot. Review any local-only entries
 before joining. Use **Publicar em servidor vazio** only for initial setup.
+
+## Replacing a lost pairing
+
+Run the local CLI under the service account with the existing KEEVO_DB.
+Use a private terminal because the replacement invitation appears once on
+standard output. Do not capture it in logs. Check the full UUID with
+`keevo-server devices`. Display names can repeat.
+
+```sh
+keevo-server replace-device DEVICE_UUID --confirm
+```
+
+This revokes the active UUID and issues a single-use ten-minute invitation
+with its previous permissions in one transaction. An optional last argument
+such as `r`, `rcu` or `-` explicitly overrides those permissions. Pair with
+the existing dataset. Reusing the display name is safe. Pairing creates a
+new UUID and credential. Historical operations and ownership stay intact.
+Unconfirmed uploads owned by the revoked device are not reassigned.
+
+If interrupted, check `devices` before taking further action. An active old
+UUID means the transaction did not commit. If revoked, never reactivate it.
+If the invitation was lost, check for unexpected new devices, wait for
+expiry, then use `invite` with the intended permissions explicitly. If a new
+device was created but its response was lost, identify and revoke that UUID
+before reissuing. Do not publish a restored ledger over an existing dataset.
+Only this CLI requires the updated distribution. It operates on schema 3
+without a service restart or a new HTTP endpoint.

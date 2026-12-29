@@ -38,9 +38,13 @@ fun main(args: Array<String>) {
             if (args.size == 3) require(store.setPermissions(args[1], SyncPermissions.parse(args[2]))) { "Device not active" }
             println(checkNotNull(store.devicePermissions(args[1])) { "Device not found" }.codes())
         }
+        "replace-device" -> {
+            require(args.size in 3..4 && args[2] == "--confirm") { "Use replace-device DEVICE_UUID --confirm [rcud|-]" }
+            println(store.replaceDevice(args[1], confirmed = true, permissions = args.getOrNull(3)?.let(SyncPermissions::parse)))
+        }
         "revoke" -> { require(args.size == 2); require(store.revoke(args[1])) { "Device not active" } }
         "serve" -> serve(store)
-        else -> error("Use serve, invite, devices, permissions or revoke")
+        else -> error("Use serve, invite, devices, permissions, replace-device or revoke")
     }
 }
 

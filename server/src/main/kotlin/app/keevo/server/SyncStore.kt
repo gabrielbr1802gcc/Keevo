@@ -64,12 +64,27 @@ internal class SyncStore(private val path: Path, private val clock: Clock = Cloc
     }
 
     fun invite(permissions: SyncPermissions = SyncPermissions.ALL): String = transaction { db ->
+        issueInvitation(db, permissions)
+    }
+
+    fun replaceDevice(id: String, confirmed: Boolean, permissions: SyncPermissions? = null): String {
+        require(confirmed && UUID.fromString(id).toString() == id) { "Confirm replacement using the device UUID" }
+        return transaction { db ->
+            val previous = db.first("UPDATE devices SET active = 0 WHERE id = ? AND active = 1 RETURNING permissions", id) {
+                SyncPermissions(it.getInt(1))
+            } ?: throw IllegalArgumentException("Device not active")
+            issueInvitation(db, permissions ?: previous)
+        }
+    }
+
+    private fun issueInvitation(db: Connection, permissions: SyncPermissions): String {
         val secret = secret()
         val time = clock.instant().epochSecond
         db.execute("DELETE FROM invitations WHERE expires_at <= ?", time)
         db.execute("INSERT INTO invitations (digest, expires_at, permissions) VALUES (?, ?, ?)", digest(secret), time + 600, permissions.mask)
-        secret
+        return secret
     }
+
     fun pair(request: PairRequest): PairResult {
         require(secretPattern.matches(request.invitation))
         val name = request.deviceName.trim()
