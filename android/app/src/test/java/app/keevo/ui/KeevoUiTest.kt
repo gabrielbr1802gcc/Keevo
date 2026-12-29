@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 import android.graphics.Bitmap
 import app.keevo.core.*
+import app.keevo.attachment.*
+import app.keevo.KeevoViewModel
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -311,6 +313,39 @@ class KeevoUiTest {
         compose.onNodeWithText("Não informado").assertIsDisplayed()
         compose.onNodeWithText("Dinheiro").assertDoesNotExist()
     }
+    @Test fun `attachment card keeps preview pin and unlink actions distinct`() {
+        val row = AttachmentRow(newId(), "fixture", "a".repeat(64), "Documento.pdf", "application/pdf", 4020,
+            "2026-01-01T00:00:00Z", "fixture", 1)
+        val item = androidx.compose.runtime.mutableStateOf(VisibleAttachment(row, false))
+        var unlinked = false
+        compose.setContent {
+            val vm: KeevoViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            KeevoTheme("dark") {
+                Surface(androidx.compose.ui.Modifier.width(310.dp)) {
+                    AttachmentCard(vm, item.value, false, AttachmentStatus.IDLE, true, true) { unlinked = true }
+                }
+            }
+        }
+        compose.onNodeWithText("Disponível no servidor").assertIsDisplayed()
+        compose.onNodeWithText("Visualizar").assertIsEnabled()
+        compose.onNodeWithContentDescription("Baixar para uso offline").assertIsDisplayed()
+        Downloads.show(row.sha256, Transfer(TransferState.WAITING))
+        compose.onNodeWithText("Aguardando conexão para baixar").assertIsDisplayed()
+        Downloads.show(row.sha256, Transfer(TransferState.DOWNLOADING, 42))
+        compose.onNodeWithText("Baixando · 42%").assertIsDisplayed()
+        capture("attachment-progress")
+        Downloads.show(row.sha256, Transfer(TransferState.FAILED))
+        compose.onNodeWithContentDescription("Tentar baixar novamente").assertIsDisplayed()
+        Downloads.show(row.sha256, null)
+        item.value = VisibleAttachment(row, true, true)
+        compose.onNodeWithText("Cache temporário").assertIsDisplayed()
+        item.value = VisibleAttachment(row, true)
+        compose.onNodeWithContentDescription("Liberar cópia offline").assertIsDisplayed()
+        assertFalse(unlinked)
+        compose.onNodeWithContentDescription("Excluir vínculo do anexo").performClick()
+        compose.runOnIdle { assertTrue(unlinked) }
+    }
+
     private fun capture(name: String) {
         val target = File("build/keevo-screenshots/$name.png")
         target.parentFile?.mkdirs()

@@ -37,7 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
     var paymentForm by remember { mutableStateOf(false) }; var payment by remember { mutableStateOf<PaymentMethod?>(null) }
     var categoryForm by remember { mutableStateOf(false) }; var category by remember { mutableStateOf<Category?>(null) }
     var namedForm by remember { mutableStateOf(false) }; var namedId by remember { mutableStateOf<String?>(null) }; var namedValue by remember { mutableStateOf("") }
-    val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre", "sync" to "Sincronização privada")
+    val titles = mapOf("general" to "Preferências gerais", "vehicles" to "Veículos", "drivers" to "Motoristas", "fuels" to "Combustíveis", "stations" to "Postos", "merchants" to "Locais e estabelecimentos", "services" to "Tipos de serviço", "payments" to "Formas de pagamento", "categories" to "Categorias e despesas", "data" to "Dados e privacidade", "reminders" to "Lembretes", "about" to "Sobre", "attachments" to "Anexos", "sync" to "Sincronização privada")
     val sync by vm.sync.collectAsStateWithLifecycle()
     val showSyncDiagnostic by vm.showSyncDiagnostic.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
@@ -61,7 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
     }) }) { padding ->
         LazyColumn(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize(), state = pageScroll, contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (page.isEmpty()) {
-                val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "sync", "reminders", "about"))
+                val groups = listOf("Geral" to listOf("general"), "Gestão automotiva" to listOf("vehicles", "drivers", "fuels", "stations", "merchants", "services"), "Gestão financeira" to listOf("payments", "categories"), "Seus dados" to listOf("data", "sync", "attachments", "reminders", "about"))
                 groups.forEach { (title, pages) ->
                     item { Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp)) }
                     items(pages) { key -> ListItem(headlineContent = { Text(titles.getValue(key)) }, trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clickable { page = key }) }
@@ -118,6 +118,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                     item { Button(enabled = canCreate, onClick = { category = null; categoryForm = true }) { Text("Nova categoria") } }
                     items(ledger.categories, key = { it.id }) { c -> ManagementRow("${c.space.label()} · ${c.name}", c.archived, { category = c; categoryForm = true }, { vm.update { l -> l.copy(categories = l.categories.map { if (it.id == c.id) it.copy(archived = !it.archived) else it }) } }, canEdit = canUpdate) }
                 }
+                "attachments" -> item { AttachmentSettings(vm) }
                 "sync" -> {
                     item("sync-form") { SyncSettings(vm) }
                     if (showSyncDiagnostic) item("sync-diagnostic") { SyncDiagnosticPanel(vm) }

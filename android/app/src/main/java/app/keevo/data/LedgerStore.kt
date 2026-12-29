@@ -3,6 +3,8 @@ package app.keevo.data
 import android.content.Context
 import androidx.room.withTransaction
 import app.keevo.attachment.AttachmentRow
+import app.keevo.attachment.archiveAccess
+import app.keevo.attachment.AttachmentPolicy
 import app.keevo.attachment.LocalAttachments
 import app.keevo.attachment.attachmentFiles
 import app.keevo.attachment.saveRecovery
@@ -78,12 +80,13 @@ class LedgerStore internal constructor(
         // An interruption can leave unreferenced CAS bytes, never a partial active restoration.
         val job = currentCoroutineContext()
         archive.installObjects(attachmentFiles(context)) { job.ensureActive() }
+        AttachmentPolicy(context).restored(archive.attachments.mapTo(hashSetOf()) { it.sha256 })
         replace(archive.ledger, archive.attachments.map { AttachmentRow.from(it, null) })
     }
 
     internal suspend fun restoreRecovery(snapshot: LedgerRecovery): Ledger = replace(snapshot.ledger, snapshot.attachments)
 
-    internal suspend fun exportArchive(output: OutputStream) = withContext(Dispatchers.IO) {
+    internal suspend fun exportArchive(output: OutputStream) = withContext(Dispatchers.IO) { archiveAccess.withLock {
         val (ledger, refs) = mutex.withLock { db.withTransaction {
             val ledger = activeRows().validated()
             val refs = db.attachments().backupRefs(db.sync().session()?.datasetId).map(AttachmentRow::file)
@@ -91,7 +94,7 @@ class LedgerStore internal constructor(
         } }
         val job = currentCoroutineContext()
         KeevoArchive.write(output, ledger, refs, attachmentFiles(context)) { job.ensureActive() }
-    }
+    } }
 
     private suspend fun requireUnpaired() {
         check(db.sync().session() == null) { "Desvincule a sincronização antes de restaurar um backup." }

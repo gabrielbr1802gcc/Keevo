@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.keevo.KeevoViewModel
 import app.keevo.attachment.VisibleAttachment
+import app.keevo.attachment.permitsDownload
 import app.keevo.core.attachment.Attachment
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
@@ -26,6 +27,7 @@ import java.util.Locale
     removed: List<String>, removeSaved: (String) -> Unit, canAdd: Boolean, canRemove: Boolean, enabled: Boolean
 ) {
     val context = LocalContext.current
+    val status by vm.attachmentStatus.collectAsStateWithLifecycle()
     val changes by vm.attachmentChanges.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     val error by vm.draftAttachmentError.collectAsStateWithLifecycle()
@@ -55,9 +57,9 @@ import java.util.Locale
     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     saved.filterNot { it.row.id in removed }.forEach { item ->
         key(item.row.id) {
-            ExpenseAttachmentRow(item.row.file(), enabled, if (canRemove) ({ removeSaved(item.row.id) }) else null) {
-                vm.openAttachment(item.row) { openAttachmentFile(context, it, item.row.mime, vm::reportDraftAttachmentError) }
-            }
+            ExpenseAttachmentRow(item.row.file(), enabled, if (canRemove) ({ removeSaved(item.row.id) }) else null,
+                if (item.available) null else attachmentLabel(item, transferState(item.row.sha256), sync?.permitsDownload() == true, status),
+                rememberOpenAttachment(vm, item.row))
         }
     }
     draft.forEach { file ->
@@ -69,14 +71,14 @@ import java.util.Locale
     }
 }
 
-@Composable private fun ExpenseAttachmentRow(file: Attachment, enabled: Boolean, remove: (() -> Unit)?, open: () -> Unit) {
+@Composable private fun ExpenseAttachmentRow(file: Attachment, enabled: Boolean, remove: (() -> Unit)?, state: String? = null, open: () -> Unit) {
     val context = LocalContext.current
     val type = file.mime.substringAfter('/').uppercase(Locale.ROOT)
     val size = Formatter.formatShortFileSize(context, file.size)
     ListItem(
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = "Abrir anexo", onClick = open),
         headlineContent = { Text(file.name) },
-        supportingContent = { Text("$type · $size") },
+        supportingContent = { Text(listOfNotNull("$type · $size", state).joinToString(" · ")) },
         leadingContent = { Icon(if (file.mime == "application/pdf") Icons.Rounded.PictureAsPdf else Icons.Rounded.Image, null) },
         trailingContent = if (remove != null) { {
             IconButton(onClick = remove, enabled = enabled) {

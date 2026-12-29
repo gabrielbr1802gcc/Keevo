@@ -93,6 +93,27 @@ class SyncTlsTest {
         assertThrows(IllegalArgumentException::class.java) { SyncTransport(ServerTrust("http://localhost")) }
     }
 
+    @Test fun `portable profile only carries verified public trust and local preferences`() {
+        val ca = TlsFixtures.first.ca()
+        val private = ConnectionProfile("https://localhost:443", PairResult("set", "device", "synthetic-secret"), ca.encoded)
+        val profile = PortableProfile.from(private.trust(), true, false)
+        val text = profile.bytes().decodeToString()
+        val decoded = PortableProfile.read(text.byteInputStream())
+        assertEquals(ca.fingerprint, decoded.trust().certificate()?.fingerprint)
+        assertEquals("https://localhost", decoded.origin)
+        assertTrue(decoded.wifiDownloads)
+        assertFalse(decoded.keepOffline)
+        assertFalse(text.contains("synthetic-secret"))
+        assertFalse(text.contains("pairing"))
+        assertNull(PortableProfile.from(ServerTrust("https://localhost"), false, false).trust().certificate())
+        for (invalid in listOf(text.replace("https://", "http://"), text.replace("localhost", "user@localhost"),
+            text.replace("localhost", "localhost?token=fixture"), text.replace(ca.encoded, "bad"),
+            text.replace("\"version\":1", "\"version\":2"), text.dropLast(1) + ",\"token\":\"fixture\"}",
+            "x".repeat(2 * MAX_CA_FILE_BYTES + 1))) {
+            assertThrows(Exception::class.java) { PortableProfile.read(invalid.byteInputStream()) }
+        }
+    }
+
     @Test fun `attachment extension negotiates on HTTPS and verifies downloaded originals`() = runBlocking {
         val tls = TlsFixtures.first
         val folder = Files.createTempDirectory("keevo-attachment-tls").toFile()
@@ -113,14 +134,21 @@ class SyncTlsTest {
                     server.enqueue(MockResponse().setBody(syncJson.encodeToString(AttachmentPage(listOf(AttachmentChange(value, 1, 1))))))
                     assertEquals(value, transport.attachmentPage(device, 0)!!.changes.single().attachment)
                     server.enqueue(MockResponse().setBody(okio.Buffer().write(input.copyOf().also { it[it.lastIndex] = 0 })))
-                    assertTrue(runCatching { transport.downloadAttachment(device, value, files) }.exceptionOrNull() is InvalidAttachment)
+                    assertTrue(runCatching { transport.downloadAttachment(device, value, files) { files.install(it) } }.exceptionOrNull() is InvalidAttachment)
                     assertFalse(files.objectFile(digest).exists())
                     server.enqueue(MockResponse().setBody(okio.Buffer().write(input)))
-                    transport.downloadAttachment(device, value, files)
+                    val progress = mutableListOf<Int>()
+                    transport.downloadAttachment(device, value, files, { progress.add(it) }) { files.install(it) }
+                    assertEquals(100, progress.last())
+                    assertEquals(progress.sorted(), progress)
+                    server.enqueue(MockResponse().setBody(okio.Buffer().write(input)))
+                    assertTrue(transport.verifyRemote(device, value))
+                    server.enqueue(MockResponse().setBody(okio.Buffer().write(input.reversedArray())))
+                    assertFalse(transport.verifyRemote(device, value))
                     assertArrayEquals(input, files.objectFile(digest).readBytes())
                     server.enqueue(MockResponse().setBody(syncJson.encodeToString(AttachmentStage(true))))
                     transport.uploadAttachment(device, value, files.objectFile(digest))
-                    val requests = List(5) { checkNotNull(server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS)) }
+                    val requests = List(7) { checkNotNull(server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS)) }
                     assertTrue(requests.all { it.path!!.contains("/$ATTACHMENT_API") })
                     assertEquals("PUT", requests.last().method)
                     assertArrayEquals(input, requests.last().body.readByteArray())

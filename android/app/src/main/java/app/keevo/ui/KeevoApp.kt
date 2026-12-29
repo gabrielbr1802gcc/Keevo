@@ -30,6 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.keevo.KeevoViewModel
+import app.keevo.attachment.Downloads
+import app.keevo.attachment.permitsDownload
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.keevo.core.*
 import app.keevo.core.sync.DevicePermission
 import app.keevo.core.sync.SyncPermissions
@@ -47,6 +52,13 @@ internal const val RESTORE_PAIRED_WARNING = "Desvincule a sincronização antes 
     val busy by vm.busy.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
+    if (sync?.permitsDownload() == true) {
+        val owner = LocalLifecycleOwner.current
+        val application = vm.getApplication<android.app.Application>()
+        LaunchedEffect(owner, sync?.deviceId) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { Downloads.resumeOnNetwork(application) }
+        }
+    }
     val access = sync?.editPermissions() ?: SyncPermissions.ALL
     val canCreate = DevicePermission.CREATE in access
     val canUpdate = DevicePermission.UPDATE in access

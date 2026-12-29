@@ -24,13 +24,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.keevo.KeevoViewModel
-import app.keevo.attachment.AttachmentStatus
-import app.keevo.attachment.VisibleAttachment
-import app.keevo.attachment.attachmentFiles
+import app.keevo.attachment.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
@@ -104,7 +106,6 @@ internal fun openAttachmentFile(context: Context, file: File, mime: String, onEr
 @Composable internal fun AttachmentScreen(
     vm: KeevoViewModel, expenseId: String, canAdd: Boolean, canDelete: Boolean, close: () -> Unit
 ) {
-    val context = LocalContext.current
     val changed by vm.attachmentChanges.collectAsStateWithLifecycle()
     val status by vm.attachmentStatus.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
@@ -133,50 +134,119 @@ internal fun openAttachmentFile(context: Context, file: File, mime: String, onEr
                 }
             }
             message?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
-            if (status != AttachmentStatus.IDLE && sync != null) item {
-                Text(when (status) {
-                    AttachmentStatus.RUNNING -> "Transferindo anexos…"
-                    AttachmentStatus.OFFLINE -> "Rede indisponível. A fila foi preservada."
-                    AttachmentStatus.UNSUPPORTED -> "Este servidor ainda não sincroniza anexos."
-                    AttachmentStatus.PAUSED -> "Transferência pausada. Confira as permissões, os limites ou o servidor."
-                    AttachmentStatus.IDLE -> ""
-                }, style = MaterialTheme.typography.bodySmall)
-                if (status != AttachmentStatus.RUNNING) TextButton(enabled = !busy, onClick = vm::retryAttachments) { Text("Tentar novamente") }
-            }
             if (rows.isEmpty()) item { Text("Nenhum anexo neste lançamento.") }
             items(rows, key = { it.row.id }) { item ->
-                val row = item.row
-                ListItem(headlineContent = { Text(row.name) }, supportingContent = {
-                    Text(when {
-                        row.downloadRequested && !item.available -> "Download na fila"
-                        !item.available -> "Baixar para abrir"
-                        row.revision == null -> if (sync == null) "Original local" else "Envio pendente · original local"
-                        else -> "Disponível offline"
-                    })
-                }, leadingContent = {
-                    AttachmentThumbnail(item)
-                }, trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(enabled = !busy, onClick = {
-                            vm.openAttachment(row) { file ->
-                                openAttachmentFile(context, file, row.mime, vm::notify)
-                            }
-                        }) { Icon(if (item.available) Icons.AutoMirrored.Rounded.OpenInNew else Icons.Rounded.Download,
-                            if (item.available) "Abrir anexo" else "Baixar anexo") }
-                        if (canDelete) IconButton(enabled = !busy, onClick = { remove = item }) {
-                            Icon(Icons.Rounded.DeleteOutline, "Excluir anexo")
-                        }
-                    }
-                })
+                AttachmentCard(vm, item, busy, status, sync?.permitsDownload() == true, canDelete) { remove = item }
+            }
+            if (status in listOf(AttachmentStatus.UNSUPPORTED, AttachmentStatus.PAUSED) && sync != null) item {
+                Text(if (status == AttachmentStatus.UNSUPPORTED) "Este servidor ainda não sincroniza anexos."
+                    else "Transferência pausada. Confira as permissões, os limites ou o servidor.",
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = !busy, onClick = vm::retryAttachments) { Text("Tentar novamente") }
             }
         }
     }
     remove?.let { item ->
-        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Excluir anexo?") },
-            text = { Text(item.row.name) },
+        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Excluir vínculo do anexo?") },
+            text = { Text(item.row.name + "\nA exclusão será sincronizada com os outros aparelhos pareados.") },
             confirmButton = { TextButton(onClick = { remove = null; vm.removeAttachment(item.row.id) }) { Text("Excluir") } },
             dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancelar") } })
     }
+}
+
+@Composable internal fun rememberOpenAttachment(vm: KeevoViewModel, row: AttachmentRow): () -> Unit {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var opening by remember(row.id) { mutableStateOf(false) }
+    return {
+        if (!opening) {
+            opening = true
+            vm.requestAttachment(row, offline = false) { file ->
+                opening = false
+                if (file != null) scope.launch {
+                    if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        openAttachmentFile(context, file, row.mime, vm::notify)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable internal fun transferState(hash: String): Transfer? {
+    val progress = Downloads.progress.collectAsStateWithLifecycle()
+    return remember(hash, progress) { derivedStateOf { progress.value[hash] } }.value
+}
+
+internal fun attachmentLabel(item: VisibleAttachment, transfer: Transfer?, paired: Boolean, status: AttachmentStatus): String {
+    val row = item.row
+    return when {
+        transfer?.state == TransferState.DOWNLOADING -> transfer.percent?.let { "Baixando · $it%" } ?: "Baixando…"
+        item.available && item.temporary -> "Cache temporário"
+        item.available && row.revision == null && paired -> "Envio pendente · disponível offline"
+        item.available -> "Disponível offline"
+        transfer?.state == TransferState.FAILED -> "Falha no download · tente novamente"
+        !paired -> "Para baixar, confira a conexão e a permissão de leitura"
+        transfer?.state == TransferState.WAITING || (row.downloadRequested && status == AttachmentStatus.OFFLINE) -> "Aguardando conexão para baixar"
+        row.downloadRequested || transfer?.state == TransferState.QUEUED -> "Na fila"
+        row.revision == 1 -> "Disponível no servidor"
+        else -> "Original indisponível"
+    }
+}
+
+@Composable internal fun AttachmentCard(
+    vm: KeevoViewModel, item: VisibleAttachment, busy: Boolean, status: AttachmentStatus,
+    paired: Boolean, canDelete: Boolean, remove: () -> Unit
+) {
+    val row = item.row
+    val transfer = transferState(row.sha256)
+    val scope = rememberCoroutineScope()
+    var release by remember { mutableStateOf<ReleaseCandidate?>(null) }
+    val open = rememberOpenAttachment(vm, row)
+    val offline = item.available && !item.temporary
+    val downloading = transfer?.state == TransferState.DOWNLOADING
+    val failed = transfer?.state == TransferState.FAILED
+    val label = attachmentLabel(item, transfer, paired, status)
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AttachmentThumbnail(item)
+            Column(Modifier.weight(1f)) {
+                Text(row.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(label, style = MaterialTheme.typography.bodySmall)
+                if (downloading) {
+                    val percent = transfer?.percent
+                    if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = open, enabled = !busy && (item.available || paired)) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
+                Spacer(Modifier.width(4.dp))
+                Text("Visualizar")
+            }
+            Spacer(Modifier.weight(1f))
+            if (!offline) IconButton(enabled = !busy && (item.available || (paired && row.revision == 1)), onClick = {
+                vm.requestAttachment(row, offline = true)
+            }) { Icon(if (failed) Icons.Rounded.Refresh else Icons.Rounded.Download,
+                if (failed) "Tentar baixar novamente" else "Baixar para uso offline") }
+            else if (paired && row.revision == 1) IconButton(enabled = !busy, onClick = {
+                scope.launch {
+                    try { release = vm.attachmentUsage().candidates.singleOrNull { it.row.id == row.id } }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { release = null }
+                    if (release == null) vm.notify("Cópia protegida por outro vínculo, recuperação ou pendência.")
+                }
+            }) { Icon(Icons.Rounded.FileDownloadDone, "Liberar cópia offline") }
+            if (canDelete) IconButton(enabled = !busy, onClick = remove) {
+                Icon(Icons.Rounded.DeleteOutline, "Excluir vínculo do anexo")
+            }
+        }
+    }
+    release?.let { ReleaseDialog(vm, listOf(it)) { release = null } }
 }
 
 @Composable private fun AttachmentThumbnail(item: VisibleAttachment) {

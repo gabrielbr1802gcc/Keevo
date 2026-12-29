@@ -59,6 +59,8 @@ internal interface AttachmentDao {
     suspend fun downloads(dataset: String, automatic: Boolean): List<AttachmentRow>
     @Query("SELECT EXISTS(SELECT 1 FROM expenses WHERE slotId = 0 AND id = :expenseId)")
     suspend fun hasExpense(expenseId: String): Boolean
+    @Query("SELECT * FROM attachment_refs WHERE datasetId = :dataset AND sha256 = :hash AND downloadRequested = 1 AND deleted = 0")
+    suspend fun requests(dataset: String, hash: String): List<AttachmentRow>
     @Upsert suspend fun save(row: AttachmentRow)
     @Query("SELECT cursor FROM attachment_cursors WHERE datasetId = :dataset") suspend fun cursor(dataset: String): Long?
     @Upsert suspend fun saveCursor(cursor: AttachmentCursor)

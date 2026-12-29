@@ -21,6 +21,7 @@ class SettingsNavigationTest {
             val application = ApplicationProvider.getApplicationContext<Application>()
             application.deleteDatabase("keevo.db")
             application.deleteSharedPreferences("sync_ui")
+            application.deleteSharedPreferences("attachment_settings")
         }
     }
     @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain.outerRule(clean).around(compose)
@@ -57,6 +58,28 @@ class SettingsNavigationTest {
         compose.onNode(diagnosis).assertDoesNotExist()
         menu.performClick()
         toggle.assertIsOff()
+    }
+
+    @Test fun `attachment preferences remain local and profile import is available before pairing`() {
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Ajustes").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Ajustes").performClick()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Anexos"))
+        compose.onNodeWithText("Anexos").performClick()
+        compose.onNodeWithText("Manter arquivos visualizados offline").assertIsDisplayed()
+        val keep = compose.onAllNodes(isToggleable())[1]
+        keep.assertIsOff().performClick()
+        keep.assertIsOn()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("Limpar cache temporário", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Limpar cache temporário", substring = true).assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Voltar").performClick()
+        list.performScrollToNode(hasText("Sincronização privada"))
+        compose.onNodeWithText("Sincronização privada").performClick()
+        list.performScrollToNode(hasText("Importar perfil de conexão"))
+        compose.onNodeWithText("Importar perfil de conexão").assertIsEnabled()
+        compose.onNodeWithText("Exportar perfil de conexão").assertDoesNotExist()
     }
 
     @Test fun `settings replaces main chrome and returns to previous report state`() {

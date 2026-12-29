@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.room.withTransaction
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import app.keevo.core.attachment.*
 import app.keevo.core.sync.DevicePermission
 import app.keevo.data.KeevoDatabase
@@ -21,20 +22,21 @@ internal fun wifiAttachments(context: Context): Boolean =
     context.getSharedPreferences("attachment_settings", Context.MODE_PRIVATE).getBoolean("wifi_download", false)
 
 internal fun setWifiAttachments(context: Context, enabled: Boolean) {
-    context.getSharedPreferences("attachment_settings", Context.MODE_PRIVATE).edit().putBoolean("wifi_download", enabled).apply()
+    context.getSharedPreferences("attachment_settings", Context.MODE_PRIVATE).edit { putBoolean("wifi_download", enabled) }
 }
 
-internal data class VisibleAttachment(val row: AttachmentRow, val available: Boolean)
+internal data class VisibleAttachment(val row: AttachmentRow, val available: Boolean, val temporary: Boolean = false)
 
 class KeevoAttachmentProvider : FileProvider()
 
 internal class LocalAttachments(private val context: Context, private val db: KeevoDatabase) {
     private val dao = db.attachments()
     private val files = attachmentFiles(context)
+    private val policy = AttachmentPolicy(context)
 
     suspend fun list(expenseId: String): List<VisibleAttachment> = withContext(Dispatchers.IO) {
         dao.forExpense(expenseId, db.sync().session()?.datasetId).map {
-            VisibleAttachment(it, files.objectFile(it.sha256).let { file -> file.isFile && file.length() == it.size })
+            VisibleAttachment(it, files.verified(it.sha256, it.size), policy.temporary(it.sha256))
         }
     }
 
@@ -47,6 +49,7 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
                     "Este aparelho não tem permissão para adicionar anexos."
                 }
                 files.install(staged, durable = true, checkActive = checkActive)
+                policy.stored(attachment.sha256, false)
                 dao.save(AttachmentRow.from(attachment, session?.datasetId))
             }
         }
@@ -74,6 +77,7 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
                     files.install(staged, durable = true, repairLocalCopy = true) { job.ensureActive() }
                 }
             }
+            policy.stored(attachment.sha256, false)
             dao.save(AttachmentRow.from(attachment, session?.datasetId))
         }
     }
@@ -92,20 +96,42 @@ internal class LocalAttachments(private val context: Context, private val db: Ke
         dao.save(row.copy(deleted = true, downloadRequested = false))
     }
 
-    suspend fun openOrRequest(id: String): File? = withContext(Dispatchers.IO) {
-        val job = currentCoroutineContext()
-        val scope = db.sync().session()?.datasetId
-        val row = requireNotNull(dao.visible(id, scope)) { "Este anexo não está disponível." }
-        val file = files.objectFile(row.sha256)
-        if (files.verified(row.sha256, row.size) { job.ensureActive() }) return@withContext file
-        db.withTransaction {
-            val currentScope = db.sync().session()?.datasetId
-            val current = dao.visible(id, currentScope)
-            require(current != null && current.revision == 1 && currentScope != null &&
-                current.datasetId == currentScope) { "O original local não está disponível para abrir." }
-            dao.save(current.copy(downloadRequested = true))
+    val storage = AttachmentStorage(context, db)
+
+    suspend fun request(row: AttachmentRow, offline: Boolean): File? {
+        val local = openOrRequest(row.id, offline || policy.keepViews)
+        if (local != null) {
+            if (offline || policy.keepViews) AttachmentSync.changed()
+            return local
         }
-        null
+        return Downloads.immediate(context, db, row)
+    }
+
+    suspend fun verified(id: String): File? {
+        val row = dao.visible(id, db.sync().session()?.datasetId) ?: return null
+        val job = currentCoroutineContext()
+        return if (files.verified(row.sha256, row.size) { job.ensureActive() }) files.objectFile(row.sha256) else null
+    }
+
+    suspend fun openOrRequest(id: String, retain: Boolean = policy.keepViews): File? = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val session = db.sync().session()
+            val row = requireNotNull(dao.visible(id, session?.datasetId)) { "Este anexo não está disponível." }
+            val file = verified(id)
+            if (file != null) {
+                if (retain) policy.stored(row.sha256, false)
+                return@withTransaction file
+            }
+            require(session != null && session.permitsDownload() && row.revision == 1 &&
+                !row.remoteDeleted && row.datasetId == session.datasetId) {
+                "Original indisponível. Confira o pareamento e a permissão de leitura."
+            }
+            val hash = row.sha256
+            val pending = dao.requests(session.datasetId, hash)
+            policy.request(hash, !retain && (pending.isEmpty() || policy.preview(hash)))
+            if (!row.downloadRequested) dao.save(row.copy(downloadRequested = true))
+            null
+        }
     }
 }
 

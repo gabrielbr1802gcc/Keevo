@@ -174,20 +174,55 @@ internal class SyncTransport(
         }
     }
 
-    suspend fun downloadAttachment(profile: PairResult, value: Attachment, files: CasFiles) = withContext(Dispatchers.IO) {
-        val job = currentCoroutineContext()
-        requireAttachmentId(value.id)
+    // attachments-v1 has no HEAD endpoint. Verify bytes without a second local file before eviction.
+    suspend fun verifyRemote(profile: PairResult, value: Attachment): Boolean = withContext(Dispatchers.IO) {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        objectCall(profile, value).execute().use { response ->
+            if (response.code != 200) throw response.failure()
+            val input = response.body?.byteStream() ?: return@withContext false
+            val buffer = ByteArray(64 * 1024)
+            var count = 0L
+            while (count <= value.size) {
+                currentCoroutineContext().ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                hash.update(buffer, 0, n)
+                count += n
+            }
+            count == value.size && hash.digest().joinToString("") { "%02x".format(it) } == value.sha256
+        }
+    }
+
+    private fun objectCall(profile: PairResult, value: Attachment): okhttp3.Call {
+        value.validate()
         val req = requestBuilder("${attachmentPath(profile)}/${value.id}/object")
             .header("Authorization", "Bearer ${profile.token}").header("Accept", "application/octet-stream").build()
-        val call = client.newCall(req).also { it.timeout().timeout(65, TimeUnit.SECONDS) }
-        call.execute().use { response ->
+        return client.newCall(req).also { it.timeout().timeout(65, TimeUnit.SECONDS) }
+    }
+
+    suspend fun downloadAttachment(profile: PairResult, value: Attachment, files: CasFiles,
+                                   progress: (Int) -> Unit = {}, publish: suspend (PreparedAttachment) -> Unit) = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
+        objectCall(profile, value).execute().use { response ->
             if (response.code != 200) throw response.failure()
             val body = response.body ?: throw IOException("Resposta vazia.")
             body.contentLength().takeIf { it != -1L }?.let { if (it != value.size) throw InvalidAttachment() }
             val input = body.byteStream()
-            files.receive(value.size) { buffer -> job.ensureActive(); input.read(buffer) }.use {
+            var read = 0L
+            var last = -1
+            files.receive(value.size) { buffer ->
+                job.ensureActive()
+                val n = input.read(buffer)
+                if (n > 0) {
+                    read += n
+                    val percent = (100L * read / value.size).coerceAtMost(99).toInt()
+                    if (percent != last) { progress(percent); last = percent }
+                }
+                n
+            }.use {
                 it.verify(value)
-                files.install(it, repairLocalCopy = true, checkActive = { job.ensureActive() })
+                publish(it)
+                progress(100)
             }
         }
     }

@@ -124,6 +124,13 @@ import java.time.format.DateTimeFormatter
             OutlinedButton(onClick = { action = "detach" }, enabled = !busy) { Text("Desvincular e manter dados locais") }
         }
         Toggle("Baixar anexos automaticamente no Wi-Fi", wifiDownloads, vm::setWifiAttachmentDownloads)
+        ProfileActions(vm, configured, paired, busy) { trust ->
+            host = trust.endpoint
+            caDer = trust.caDer
+            privateMode = trust.caDer != null
+            invitation = ""
+            tested = null
+        }
     }
     comparison?.let { preview ->
         val ledger by vm.ledger.collectAsStateWithLifecycle()

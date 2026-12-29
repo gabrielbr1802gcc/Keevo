@@ -23,6 +23,7 @@ import app.keevo.sync.SyncSession
 import app.keevo.sync.SyncWorkSchedule
 import app.keevo.sync.ServerTrust
 import app.keevo.sync.ImportedCa
+import app.keevo.sync.PortableProfile
 import app.keevo.reminders.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -137,7 +138,7 @@ class KeevoViewModel(application: Application, private val savedState: SavedStat
         withContext(Dispatchers.IO) { draftFiles.remove(attachment, remaining) }
         storeDraftAttachments(remaining)
     }
-    internal fun openDraftAttachment(attachment: Attachment, open: (File) -> Unit) = operation {
+    internal fun openDraftAttachment(attachment: Attachment, open: (File) -> Unit) = operation(showBusy = false) {
         try { open(withContext(Dispatchers.IO) { draftFiles.original(attachment) }) }
         catch (failure: Exception) {
             if (failure is kotlinx.coroutines.CancellationException) throw failure
@@ -160,14 +161,29 @@ class KeevoViewModel(application: Application, private val savedState: SavedStat
         AttachmentSync.changed()
         AttachmentSync.schedule(getApplication())
     }
-    internal fun openAttachment(row: AttachmentRow, open: (File) -> Unit) = operation {
-        val file = withAttachments { it.openOrRequest(row.id) }
-        if (file != null) open(file)
-        else {
-            AttachmentSync.changed()
-            AttachmentSync.schedule(getApplication())
-            notify("Download solicitado. Você pode abrir o anexo quando ele estiver disponível.")
+    // Viewing is read-only. Keep the form header and actions stable while checking the digest.
+    internal fun requestAttachment(row: AttachmentRow, offline: Boolean, open: (File?) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val file = withAttachments { it.request(row, offline) }
+                if (!offline) open(file)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                open(null)
+                Downloads.show(row.sha256, Transfer(TransferState.FAILED))
+                if (row.revision == null) notify("Original local indisponível. Confira o backup.")
+            }
         }
+    }
+
+    internal suspend fun attachmentUsage() = withAttachments { it.storage.usage() }
+    internal fun releaseAttachments(selected: List<ReleaseCandidate>) = operation {
+        try {
+            val freed = withAttachments { it.storage.release(selected) }
+            notify("Espaço liberado · " + android.text.format.Formatter.formatShortFileSize(getApplication(), freed))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { notify("Verificação interrompida. Cópias sem confirmação foram preservadas.") }
+        finally { AttachmentSync.changed() }
     }
     internal fun retryAttachments() = operation { AttachmentSync.schedule(getApplication()) }
     private val _serverTrust = MutableStateFlow<ServerTrust?>(null)
@@ -190,6 +206,43 @@ class KeevoViewModel(application: Application, private val savedState: SavedStat
             }
         }
     }
+    private val _keepViews = MutableStateFlow(AttachmentPolicy(application).keepViews)
+    internal val keepViews = _keepViews.asStateFlow()
+    internal fun keepViewedOffline(enabled: Boolean) {
+        AttachmentPolicy(getApplication()).keepViews = enabled
+        _keepViews.value = enabled
+    }
+
+    internal fun exportProfile(uri: Uri, configured: ServerTrust) = operation {
+        profileIO {
+            val bytes = PortableProfile.from(configured, _wifiAttachments.value, _keepViews.value).bytes()
+            checkNotNull(getApplication<Application>().contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+        notify("Perfil exportado sem credenciais.")
+    }
+
+    internal fun previewProfile(uri: Uri, preview: (PortableProfile) -> Unit) = operation {
+        preview(profileIO {
+            checkNotNull(getApplication<Application>().contentResolver.openInputStream(uri)).use(PortableProfile::read)
+        })
+    }
+
+    internal fun importProfile(profile: PortableProfile, done: (ServerTrust) -> Unit) = operation {
+        val trust = profileIO {
+            profile.trust().also { PrivateSync.saveDraft(getApplication(), it) }
+        }
+        setWifiAttachmentDownloads(profile.wifiDownloads)
+        keepViewedOffline(profile.keepOffline)
+        _serverTrust.value = trust
+        done(trust)
+    }
+
+    private suspend fun <T> profileIO(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        try { block() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { error("Não foi possível processar o perfil. Confira o arquivo, a CA e o pareamento.") }
+    }
+
     internal fun importSyncCa(uri: Uri, receive: (ImportedCa) -> Unit) = operation {
         val certificate = withContext(Dispatchers.IO) {
             try { checkNotNull(getApplication<Application>().contentResolver.openInputStream(uri)).use(ImportedCa::import) }

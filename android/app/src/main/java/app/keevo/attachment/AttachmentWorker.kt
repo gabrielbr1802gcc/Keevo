@@ -42,6 +42,7 @@ internal object AttachmentSync {
     }
 
     fun cancel(context: Context) {
+        Downloads.cancel()
         activeClient.get()?.cancelInFlight()
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
     }
@@ -65,7 +66,7 @@ internal object AttachmentSync {
             val result = SyncTransport(profile.trust(), network).use { client ->
                 activeClient.set(client)
                 try {
-                    AttachmentExchange(db, attachmentFiles(context), profile.pairing, client)
+                    AttachmentExchange(context, db, attachmentFiles(context), profile.pairing, client)
                         .sync(wifi && wifiAttachments(context))
                 } finally { activeClient.compareAndSet(client, null) }
             }
@@ -122,6 +123,7 @@ internal suspend fun applyAttachmentPage(db: KeevoDatabase, pairing: PairResult,
     }
 
 private class AttachmentExchange(
+    private val context: Context,
     private val db: KeevoDatabase, private val files: CasFiles,
     private val profile: PairResult, private val client: SyncTransport
 ) {
@@ -136,6 +138,10 @@ private class AttachmentExchange(
         val session = db.sync().session() ?: return AttachmentRun(AttachmentStatus.IDLE)
         val granted = session.editPermissions()
         if (DevicePermission.READ !in granted) return AttachmentRun(AttachmentStatus.PAUSED)
+        // Drain durable manual requests even if paging, uploads or automatic transfers have a backlog.
+        val manualBacklog = !downloads(automatic = false)
+        // Always refresh the cursor. Otherwise a full batch of removed files could
+        // repeatedly return 404 before their tombstones were ever received.
         for (i in 1..8) {
             val after = dao.cursor(dataset) ?: 0
             val page = client.attachmentPage(profile, after) ?: return AttachmentRun(AttachmentStatus.UNSUPPORTED)
@@ -168,21 +174,42 @@ private class AttachmentExchange(
                 paused = true
             }
         }
+        if (manualBacklog || (automatic && !downloads(automatic = true))) return AttachmentRun(AttachmentStatus.IDLE, more = true)
+        return AttachmentRun(if (paused) AttachmentStatus.PAUSED else AttachmentStatus.IDLE)
+    }
+
+    private val attempted = hashSetOf<String>()
+    private suspend fun downloads(automatic: Boolean): Boolean {
+        val policy = AttachmentPolicy(context)
         for (row in dao.downloads(dataset, automatic)) {
-            val file = files.objectFile(row.sha256)
-            if (!row.downloadRequested && file.isFile && file.length() == row.size) continue
-            if (!stillPaired()) return AttachmentRun(AttachmentStatus.IDLE)
-            if (budgetSpent()) return AttachmentRun(AttachmentStatus.IDLE, more = true)
+            if (!attempted.add(row.sha256)) continue
+            if (!row.downloadRequested) {
+                if (!wifiAttachments(context)) break
+                if (policy.released(row.sha256)) continue
+                val file = files.objectFile(row.sha256)
+                if (file.isFile && file.length() == row.size) {
+                    if (policy.temporary(row.sha256)) db.withTransaction {
+                        if (!policy.released(row.sha256) && files.verified(row.sha256, row.size)) policy.stored(row.sha256, false)
+                    }
+                    continue
+                }
+            }
+            if (!stillPaired()) return true
+            // Reserve part of the worker budget for uploads/deletions even after repeated failures.
+            if ((!automatic && processed >= 4) || budgetSpent()) return false
             update(row.id) { it.copy(lastAttemptAt = System.currentTimeMillis()) }
             try {
-                client.downloadAttachment(profile, row.file(), files)
-                update(row.id) { it.copy(downloadRequested = false) }
+                Downloads.fetch(context, db, profile, row, automatic && !row.downloadRequested) { current, progress, publish ->
+                    client.downloadAttachment(profile, current.file(), files, progress, publish)
+                }
             } catch (failure: SyncHttpFailure) {
                 if (failure.status != 404) throw failure
                 paused = true
-            }
+            } catch (e: CancellationException) { throw e }
+            catch (_: InvalidAttachment) { paused = true }
+            catch (_: IllegalStateException) { paused = true }
         }
-        return AttachmentRun(if (paused) AttachmentStatus.PAUSED else AttachmentStatus.IDLE)
+        return true
     }
 
     private fun budgetSpent(): Boolean = processed++ >= 8 || System.nanoTime() >= deadline
