@@ -1,6 +1,6 @@
 # Anexos documentais
 
-A [gestão local após a RC.4](anexos-locais.md) detalha a fila manual prioritária,
+A [gestão local na RC.5](anexos-locais.md) detalha a fila manual prioritária,
 o cache, as cópias offline e a recuperação do pareamento.
 
 ## Compatibilidade e protocolo

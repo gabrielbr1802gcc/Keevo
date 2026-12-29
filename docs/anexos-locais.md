@@ -1,6 +1,6 @@
-# Anexos e recuperação do pareamento após a RC.4
+# Anexos e recuperação do pareamento na RC.5
 
-Trabalho local sobre `8413b74`. Room 7, SQLite 3, protocolo financeiro v1,
+Atualização sobre a RC.4. Room 7, SQLite 3, protocolo financeiro v1,
 extensão `attachments-v1`, JSON financeiro 4 e ZIP portátil 1 permanecem iguais.
 O aplicativo continua compatível com o backend `63a1201`.
 

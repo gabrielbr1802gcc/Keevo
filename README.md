@@ -6,17 +6,13 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
-## Local development after RC.4
-
-Manual transfers can share an active download. Preview original files or keep
-them offline, check recoverable storage and export a separate connection
-profile without credentials. See the [local storage guide](docs/anexos-locais.md)
-and the [device replacement procedure](server/README.md#replacing-a-lost-pairing).
-These changes are under development.
-
 ## 0.4.0 release candidate
 
-[Download Keevo 0.4.0-rc.4](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.4). Install it over the existing official build to keep your local data. Export a backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.
+[Download Keevo 0.4.0-rc.5](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.5). Install the signed APK over RC.4 to keep your data. Make a complete backup before upgrading. The stable version remains available above.
+
+Manual downloads now take priority. Preview attachments with a temporary cache or keep them offline. Review storage under **Ajustes → Anexos**. Cleanup checks the remote original before freeing space. Export your connection profile separately and privately. Pairing again requires a new invitation.
+
+See the [storage and recovery guide](docs/anexos-locais.md) and [device replacement instructions](server/README.md#replacing-a-lost-pairing). The release includes a standalone server ZIP with the new operator command. Existing servers on schema 3 can keep serving the app unchanged.
 
 Open **Mais opções** to add images, PDFs or a photo before saving an expense. Files stay on the device until the expense is saved. Saved expenses still have an attachment menu. Keevo can export and restore a complete ZIP with original attachments. Financial JSON is still available and includes history without attachments.
 

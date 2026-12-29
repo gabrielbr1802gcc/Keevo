@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0-rc.5
+
+- Start manual attachment downloads on eligible networks, share transfers of identical files and show progress, retry and availability on the attachment card. Opening a file keeps the form actions stable.
+- Preview files in temporary storage or keep them offline. Review recoverable space under **Ajustes → Anexos**. Cleanup verifies remote bytes and protects pending, shared and recovery copies. Complete ZIP backups still require all originals.
+- Export and import a separate connection profile with the HTTPS origin, optional public CA and attachment preferences. Confirm the server identity and use a new invitation to pair again.
+- Add the local operator command `replace-device DEVICE_UUID --confirm` to revoke a lost pairing and issue a single-use invitation. Existing permissions are retained unless explicitly overridden.
+- Update the official APK in place from RC.4. Room 7, server SQLite 3, financial JSON 4, portable ZIP 1, financial protocol v1 and `attachments-v1` remain unchanged. The existing server works without an upgrade.
+
 ## 0.4.0-rc.4
 
 - Add images, PDFs and camera photos from **Mais opções** before saving an expense. The section opens in place and stays expanded when returning from the picker. Removing or discarding drafts leaves shared originals intact.

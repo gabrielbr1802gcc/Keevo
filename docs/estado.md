@@ -1,10 +1,34 @@
-# Desenvolvimento local após a RC.4
+# Keevo 0.4.0-rc.5
 
-Branch `dev/attachment-storage-recovery`, base `8413b74`. Nenhum incremento
-de versão, publicação ou mudança de schema. A [gestão de anexos e recuperação](anexos-locais.md)
-descreve o cache privado, a fila prioritária e o perfil opcional. O novo
-comando `replace-device` pertence à CLI local. O serviço existente permanece
-compatível.
+Pré-release preparada sobre `dev/attachment-storage-recovery` em `064b8fc`,
+descendente da RC.4 (`8413b74`). O APK oficial mantém `app.keevo`, a assinatura
+anterior e as mesmas permissões. O versionCode passa de 10 para 11. A variante
+Dev continua independente em `app.keevo.dev`.
+
+A [gestão de anexos e recuperação](anexos-locais.md) descreve a prioridade das
+transferências, a verificação das cópias e o perfil de conexão voluntário.
+Room 7, SQLite 3, JSON 4 com leitores 1–4, ZIP 1, protocolo financeiro v1 e
+`attachments-v1` permanecem inalterados. A distribuição inclui a CLI com
+`replace-device`. O servidor `63a1201` continua compatível.
+
+### Atualização e validação física
+
+No emulador Android 15, o APK da RC.4 baixado do GitHub recebeu um ZIP
+sintético com dois lançamentos e três anexos. A instalação da RC.5 por
+sobreposição preservou o UID, a data de primeira instalação, os dados das
+36 tabelas e os hashes dos três originais. O app reabriu e as verificações
+de integridade e chaves estrangeiras do SQLite passaram.
+
+O responsável pelo projeto confirmou em aparelhos físicos as transferências
+prioritárias, o progresso, a correção da oscilação dos ícones, o cache, as
+cópias offline, a limpeza, a proteção das pendências e a exportação do perfil.
+
+### Pendências futuras
+
+- Atualizar a ferramenta administrativa `keevoctl` no Debian.
+- Implementar os filtros `devices --active` e `devices --revoked`.
+- Validar em aparelho físico a importação do perfil após reinstalação.
+- Validar operacionalmente `replace-device` no Debian.
 
 ### Verificações locais
 
@@ -23,9 +47,6 @@ compatível.
   `:app:assembleDebug` e `:app:assembleRelease`. Lint sem erros e com oito
   avisos em cada variante. No servidor, `test :core:test installDist distZip`.
   As ferramentas foram verificadas com `python3 -m unittest discover -s server/tools`.
-- Validação física das mudanças desta branch pendente. Conferir o retorno
-  da rede, o visualizador externo, a retenção, a limpeza e o novo pareamento
-  após reinstalação em um conjunto de testes isolado.
 
 # Estado — Keevo 0.4.0-rc.4
 
