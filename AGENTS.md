@@ -4,6 +4,16 @@ Nome definido pelo usuário. App pessoal open source de despesas da casa e do ca
 
 ## Escopo desta entrega
 
+Após a RC.4, trabalhar na branch local de gestão de anexos e recuperação.
+Preservar as versões públicas. Não publicar, integrar na main ou acessar
+produção nesta etapa. Filas manuais usam Room 7 e os controles de acesso
+existentes. A limpeza exige comprovação atual do objeto remoto e proteção de
+vínculos, pendências, rascunhos e recuperação. O perfil de conexão é privado,
+voluntário e separado do ZIP. Nunca incluir segredos no perfil. A substituição
+de aparelho é exclusiva da CLI por UUID e confirmação explícita.
+
+## Histórico da RC.4
+
 Etapa atual: RC.4, sobre a integração CAS de `63a1201`.
 Preservar a interface e as proporções dos formulários. Mais opções abre na
 mesma tela uma vez por rascunho e mantém seu estado ao retornar do seletor

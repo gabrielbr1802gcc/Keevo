@@ -6,6 +6,14 @@ My offline app for everyday expenses and car costs.
 
 Android 8.0 or newer. The app interface is in Brazilian Portuguese.
 
+## Local development after RC.4
+
+Manual transfers can share an active download. Preview original files or keep
+them offline, check recoverable storage and export a separate connection
+profile without credentials. See the [local storage guide](docs/anexos-locais.md)
+and the [device replacement procedure](server/README.md#replacing-a-lost-pairing).
+These changes are under development.
+
 ## 0.4.0 release candidate
 
 [Download Keevo 0.4.0-rc.4](https://github.com/gabrielbr1802gcc/Keevo/releases/tag/v0.4.0-rc.4). Install it over the existing official build to keep your local data. Export a backup before upgrading, since older APKs cannot open the migrated Room database. The stable download remains available above.

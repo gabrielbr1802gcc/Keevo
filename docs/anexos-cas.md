@@ -1,5 +1,8 @@
 # Anexos documentais
 
+A [gestão local após a RC.4](anexos-locais.md) detalha a fila manual prioritária,
+o cache, as cópias offline e a recuperação do pareamento.
+
 ## Compatibilidade e protocolo
 
 A extensão `/v1/datasets/{dataset}/attachments-v1` tem cursor e fila próprios.
@@ -37,7 +40,7 @@ substituir atomicamente uma cópia local corrompida com os bytes verificados.
 [FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider)
 
 A fila é derivada das referências persistidas. O WorkManager de anexos roda
-separado do financeiro. O original fica disponível offline, mesmo quando o
+separado do financeiro. O original anexado localmente fica disponível offline, mesmo quando o
 servidor não suporta o módulo ou recusa a transferência. Pode-se solicitar
 download ao tocar num anexo remoto. Em **Ajustes → Sincronização privada**,
 a opção de Wi-Fi permite baixar automaticamente quando a rede selecionada é

@@ -1,3 +1,32 @@
+# Desenvolvimento local após a RC.4
+
+Branch `dev/attachment-storage-recovery`, base `8413b74`. Nenhum incremento
+de versão, publicação ou mudança de schema. A [gestão de anexos e recuperação](anexos-locais.md)
+descreve o cache privado, a fila prioritária e o perfil opcional. O novo
+comando `replace-device` pertence à CLI local. O serviço existente permanece
+compatível.
+
+### Verificações locais
+
+- 238 testes distintos passaram com dados sintéticos. Foram 77 no core,
+  129 no Android (incluindo Robolectric), 19 no servidor e 13 nas ferramentas
+  Python. A cobertura inclui o compartilhamento de uma transferência em curso,
+  cancelamento, retomada após reabrir o Room, perda de leitura durante o
+  download, restauração portátil, rejeição de originais ausentes, limpeza
+  conservadora, mudança de credenciais e rollback da substituição.
+- Um ensaio isolado usou o módulo de persistência do servidor `63a1201`
+  para aceitar o convite gerado pela CLI atual e ler o conjunto. A credencial
+  antiga foi revogada e a repetição do convite, recusada. SQLite permaneceu
+  na versão 3, com verificações de integridade e chaves estrangeiras válidas.
+- Com JDK 17 e Gradle offline, foram executados `:core:test`,
+  `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:lintRelease`,
+  `:app:assembleDebug` e `:app:assembleRelease`. Lint sem erros e com oito
+  avisos em cada variante. No servidor, `test :core:test installDist distZip`.
+  As ferramentas foram verificadas com `python3 -m unittest discover -s server/tools`.
+- Validação física das mudanças desta branch pendente. Conferir o retorno
+  da rede, o visualizador externo, a retenção, a limpeza e o novo pareamento
+  após reinstalação em um conjunto de testes isolado.
+
 # Estado — Keevo 0.4.0-rc.4
 
 A RC.4 usa versionCode 10 com `app.keevo` e mantém `app.keevo.dev`.
@@ -30,11 +59,11 @@ recuperação](integracao-cas.md).
   dos três originais. Após reconectar, o WorkManager drenou as filas no
   próximo ciclo e sincronizou os originais com o backend `63a1201`
   executado localmente, via HTTPS com uma CA sintética.
-- A câmera em aparelho físico e a sincronização de anexos entre dois
-  aparelhos físicos continuam pendentes. Upload de imagem e PDF,
-  deduplicação e backup do servidor já haviam sido validados em
-  aparelho físico na base de integração, conforme informado pelo
-  responsável pelo Keevo.
+- O responsável pelo Keevo confirmou em aparelhos físicos na RC.4 a
+  atualização com histórico, formulários, criação com anexos, câmera,
+  sincronização bidirecional, deduplicação CAS, visualização offline,
+  permissões RCUD e restauração do ZIP após desinstalação e reinstalação.
+  Esse relato se refere à versão pública anterior às mudanças locais.
 
 ## Histórico — integração local CAS
 
